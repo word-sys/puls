@@ -1,9 +1,11 @@
-use std::process::Command;
-use std::path::{Path, PathBuf};
-use std::collections::{HashMap, HashSet};
 use crate::sys::ffi;
 use crate::sys::unix_http::JsonValue;
-use crate::types::{BootBlameEntry, ServiceInfo, LogEntry, ConfigItem, SystemTimerInfo, UserSessionInfo};
+use crate::types::{
+    BootBlameEntry, ConfigItem, LogEntry, ServiceInfo, SystemTimerInfo, UserSessionInfo,
+};
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
 pub struct SystemManager {
     has_sudo: bool,
@@ -13,12 +15,18 @@ pub struct SystemManager {
 impl SystemManager {
     pub fn new() -> Self {
         let has_sudo = Self::check_sudo();
-        SystemManager { has_sudo, user_scope: false }
+        SystemManager {
+            has_sudo,
+            user_scope: false,
+        }
     }
 
     pub fn with_user_scope(user_scope: bool) -> Self {
         let has_sudo = Self::check_sudo();
-        SystemManager { has_sudo, user_scope }
+        SystemManager {
+            has_sudo,
+            user_scope,
+        }
     }
 
     pub fn has_sudo_privileges(&self) -> bool {
@@ -48,7 +56,14 @@ impl SystemManager {
 
         if let Ok(output) = self
             .systemctl_cmd()
-            .args(["list-units", "--type=service", "--all", "--no-pager", "--no-legend", "--full"])
+            .args([
+                "list-units",
+                "--type=service",
+                "--all",
+                "--no-pager",
+                "--no-legend",
+                "--full",
+            ])
             .output()
         {
             let stdout = String::from_utf8_lossy(&output.stdout);
@@ -57,13 +72,13 @@ impl SystemManager {
                 if parts.len() >= 4 {
                     let name = parts[0];
                     let active = parts[2];
-                    
+
                     let description = if parts.len() > 4 {
                         parts[4..].join(" ")
                     } else {
                         format!("{} Service", name.replace(".service", ""))
                     };
-                    
+
                     loaded_states.insert(name.to_string(), (active.to_string(), description));
                 }
             }
@@ -71,7 +86,13 @@ impl SystemManager {
 
         if let Ok(output) = self
             .systemctl_cmd()
-            .args(["list-unit-files", "--type=service", "--no-pager", "--no-legend", "--full"])
+            .args([
+                "list-unit-files",
+                "--type=service",
+                "--no-pager",
+                "--no-legend",
+                "--full",
+            ])
             .output()
         {
             let stdout = String::from_utf8_lossy(&output.stdout);
@@ -82,7 +103,7 @@ impl SystemManager {
                     if !name.ends_with(".service") {
                         continue;
                     }
-                    
+
                     visited_services.insert(name.to_string());
                     let state = parts[1];
                     let is_enabled = state == "enabled";
@@ -100,7 +121,9 @@ impl SystemManager {
                         "Stopped".to_string()
                     };
 
-                    let is_running = status_str == "Running" || status_str == "Starting" || status_str == "Reloading";
+                    let is_running = status_str == "Running"
+                        || status_str == "Starting"
+                        || status_str == "Reloading";
                     let manageable = self.can_manage();
 
                     services.push(ServiceInfo {
@@ -113,27 +136,31 @@ impl SystemManager {
                 }
             }
         }
-        
+
         for (name, (active, _description)) in &loaded_states {
             if !visited_services.contains(name) {
-                 if !name.ends_with(".service") {
-                     continue;
-                 }
-                 
-                 let status_str = if active == "active" { "Running" } else { "Stopped" };
-                 let is_running = status_str == "Running";
-                 let manageable = self.can_manage();
-                 
-                 services.push(ServiceInfo {
-                     name: name.replace(".service", ""),
-                     status: status_str.to_string(),
-                     enabled: false,
-                     can_start: !is_running && manageable,
-                     can_stop: is_running && manageable,
-                 });
+                if !name.ends_with(".service") {
+                    continue;
+                }
+
+                let status_str = if active == "active" {
+                    "Running"
+                } else {
+                    "Stopped"
+                };
+                let is_running = status_str == "Running";
+                let manageable = self.can_manage();
+
+                services.push(ServiceInfo {
+                    name: name.replace(".service", ""),
+                    status: status_str.to_string(),
+                    enabled: false,
+                    can_start: !is_running && manageable,
+                    can_stop: is_running && manageable,
+                });
             }
         }
-        
+
         services.sort_by(|a, b| a.name.cmp(&b.name));
 
         services
@@ -271,7 +298,11 @@ impl SystemManager {
             }
         }
 
-        match self.systemctl_cmd().args(["cat", &unit_file, "--no-pager"]).output() {
+        match self
+            .systemctl_cmd()
+            .args(["cat", &unit_file, "--no-pager"])
+            .output()
+        {
             Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout).into_owned(),
             Ok(out) => String::from_utf8_lossy(&out.stderr).into_owned(),
             Err(e) => format!("Unit file not found: {}", e),
@@ -284,7 +315,13 @@ impl SystemManager {
             cmd.arg("--user");
         }
         let output = cmd
-            .args(["-u", &format!("{}.service", service_name), "-n", "50", "--no-pager"])
+            .args([
+                "-u",
+                &format!("{}.service", service_name),
+                "-n",
+                "50",
+                "--no-pager",
+            ])
             .output();
 
         match output {
@@ -322,34 +359,36 @@ impl SystemManager {
 
     pub fn get_boots(&self) -> Vec<crate::types::BootInfo> {
         let mut boots = Vec::new();
-        
-        let output = match Command::new("journalctl")
-            .arg("--list-boots")
-            .output()
-        {
+
+        let output = match Command::new("journalctl").arg("--list-boots").output() {
             Ok(output) => output,
             Err(_) => return boots,
         };
 
         let stdout = String::from_utf8_lossy(&output.stdout);
-        
+
         for line in stdout.lines() {
             let parts: Vec<&str> = line.split_whitespace().collect();
             if parts.len() >= 3 {
-                 let boot_id = parts[1];
-                 let date = parts[2..].join(" ");
-                 
-                 boots.push(crate::types::BootInfo {
-                     id: boot_id.to_string(),
-                     timestamp: date,
-                 });
+                let boot_id = parts[1];
+                let date = parts[2..].join(" ");
+
+                boots.push(crate::types::BootInfo {
+                    id: boot_id.to_string(),
+                    timestamp: date,
+                });
             }
         }
-        
+
         boots
     }
 
-    pub fn get_logs(&self, limit: usize, filter: Option<&str>, boot_id: Option<&str>) -> Vec<LogEntry> {
+    pub fn get_logs(
+        &self,
+        limit: usize,
+        filter: Option<&str>,
+        boot_id: Option<&str>,
+    ) -> Vec<LogEntry> {
         let mut base_args = vec!["--no-pager".to_string()];
 
         if limit > 0 {
@@ -362,7 +401,7 @@ impl SystemManager {
                 base_args.push(format!("--grep={}", f));
             }
         }
-        
+
         if let Some(bid) = boot_id {
             base_args.push(format!("--boot={}", bid));
         } else {
@@ -374,10 +413,8 @@ impl SystemManager {
         if let Ok(output) = Command::new("journalctl").args(&json_args).output() {
             if output.status.success() {
                 let stdout = String::from_utf8_lossy(&output.stdout);
-                let parsed: Vec<LogEntry> = stdout
-                    .lines()
-                    .filter_map(parse_journal_json_line)
-                    .collect();
+                let parsed: Vec<LogEntry> =
+                    stdout.lines().filter_map(parse_journal_json_line).collect();
                 if !parsed.is_empty() {
                     return parsed;
                 }
@@ -396,7 +433,11 @@ impl SystemManager {
         for line in stdout.lines() {
             let parts: Vec<&str> = line.splitn(4, ' ').collect();
             if parts.len() >= 3 {
-                let timestamp = format!("{} {}", parts.first().unwrap_or(&""), parts.get(1).unwrap_or(&""));
+                let timestamp = format!(
+                    "{} {}",
+                    parts.first().unwrap_or(&""),
+                    parts.get(1).unwrap_or(&"")
+                );
                 let service_and_msg = parts.get(3).unwrap_or(&"");
                 let (service, message) = if let Some(colon_pos) = service_and_msg.find(':') {
                     let svc = &service_and_msg[..colon_pos];
@@ -504,21 +545,36 @@ impl SystemManager {
     pub fn get_sysctl_config(&self) -> Vec<ConfigItem> {
         const CURATED_SYSCTLS: &[(&str, &str)] = &[
             ("vm.swappiness", "Swap aggressiveness (0-200)"),
-            ("vm.vfs_cache_pressure", "VFS inode/dentry cache reclaim bias"),
+            (
+                "vm.vfs_cache_pressure",
+                "VFS inode/dentry cache reclaim bias",
+            ),
             ("vm.dirty_ratio", "Max dirty memory % before sync writeback"),
-            ("vm.dirty_background_ratio", "Dirty memory % to start bg writeback"),
+            (
+                "vm.dirty_background_ratio",
+                "Dirty memory % to start bg writeback",
+            ),
             ("vm.max_map_count", "Max memory map areas per process"),
             ("vm.overcommit_memory", "Memory overcommit policy (0/1/2)"),
             ("fs.file-max", "System-wide max open file handles"),
-            ("fs.inotify.max_user_watches", "Max inotify watches per user"),
+            (
+                "fs.inotify.max_user_watches",
+                "Max inotify watches per user",
+            ),
             ("net.ipv4.ip_forward", "IPv4 packet forwarding (0/1)"),
-            ("net.ipv4.tcp_congestion_control", "Active TCP congestion control"),
+            (
+                "net.ipv4.tcp_congestion_control",
+                "Active TCP congestion control",
+            ),
             ("net.core.somaxconn", "Max listen socket backlog"),
             ("net.core.rmem_max", "Max socket receive buffer (bytes)"),
             ("net.core.wmem_max", "Max socket send buffer (bytes)"),
             ("kernel.sysrq", "Magic SysRq key bitmask"),
             ("kernel.perf_event_paranoid", "Perf event access level"),
-            ("kernel.sched_autogroup_enabled", "Desktop scheduler autogroup (0/1)"),
+            (
+                "kernel.sched_autogroup_enabled",
+                "Desktop scheduler autogroup (0/1)",
+            ),
         ];
 
         let mut items = Vec::new();
@@ -550,7 +606,11 @@ impl SystemManager {
             let proc_path = sysctl_key_to_proc_path(key);
             std::fs::write(&proc_path, format!("{}\n", value.trim()))
                 .map_err(|e| format!("Failed writing {}: {}", proc_path.display(), e))?;
-            log.push_str(&format!("[+] Applied live sysctl {} = {}\n", key, value.trim()));
+            log.push_str(&format!(
+                "[+] Applied live sysctl {} = {}\n",
+                key,
+                value.trim()
+            ));
         }
 
         let dropin_path = Path::new("/etc/sysctl.d/99-puls.conf");
@@ -664,21 +724,33 @@ impl SystemManager {
                 let output = Command::new("update-grub")
                     .output()
                     .map_err(|e| format!("Failed to run update-grub: {}", e))?;
-                format!("update-grub succeeded:\n{}", String::from_utf8_lossy(&output.stdout))
+                format!(
+                    "update-grub succeeded:\n{}",
+                    String::from_utf8_lossy(&output.stdout)
+                )
             } else if Command::new("grub-mkconfig").output().is_ok() {
                 let output = Command::new("grub-mkconfig")
                     .args(["-o", "/boot/grub/grub.cfg"])
                     .output()
                     .map_err(|e| format!("Failed to run grub-mkconfig: {}", e))?;
-                format!("grub-mkconfig succeeded:\n{}", String::from_utf8_lossy(&output.stdout))
+                format!(
+                    "grub-mkconfig succeeded:\n{}",
+                    String::from_utf8_lossy(&output.stdout)
+                )
             } else if Command::new("grub2-mkconfig").output().is_ok() {
                 let output = Command::new("grub2-mkconfig")
                     .args(["-o", "/boot/grub2/grub.cfg"])
                     .output()
                     .map_err(|e| format!("Failed to run grub2-mkconfig: {}", e))?;
-                format!("grub2-mkconfig succeeded:\n{}", String::from_utf8_lossy(&output.stdout))
+                format!(
+                    "grub2-mkconfig succeeded:\n{}",
+                    String::from_utf8_lossy(&output.stdout)
+                )
             } else {
-                return Err("No grub config update tool found (update-grub, grub-mkconfig, grub2-mkconfig)".to_string());
+                return Err(
+                    "No grub config update tool found (update-grub, grub-mkconfig, grub2-mkconfig)"
+                        .to_string(),
+                );
             };
 
             output_log.push_str(&update_output);
@@ -949,16 +1021,28 @@ pub fn parse_systemd_timer_line(line: &str) -> Option<SystemTimerInfo> {
     let body = &tokens[..tokens.len() - 2];
     let (next, left, rest) = if let Some(left_idx) = body.iter().position(|&t| t == "left") {
         let (next_tokens, left_tokens) = if left_idx >= 4 && body[1].contains('-') {
-            let split_pt = if left_idx > 4 && (body[3].starts_with('+') || body[3].starts_with('-')) { 4 }
-            else if left_idx > 3 && (body[4].starts_with('+') || body[4].starts_with('-')) { 5 }
-            else { 3.min(left_idx.saturating_sub(1)) };
+            let split_pt = if left_idx > 4 && (body[3].starts_with('+') || body[3].starts_with('-'))
+            {
+                4
+            } else if left_idx > 3 && (body[4].starts_with('+') || body[4].starts_with('-')) {
+                5
+            } else {
+                3.min(left_idx.saturating_sub(1))
+            };
             (&body[..split_pt], &body[split_pt..=left_idx])
         } else if left_idx > 0 {
-            (&body[..left_idx.saturating_sub(1)], &body[left_idx.saturating_sub(1)..=left_idx])
+            (
+                &body[..left_idx.saturating_sub(1)],
+                &body[left_idx.saturating_sub(1)..=left_idx],
+            )
         } else {
             (&body[..left_idx], &body[left_idx..=left_idx])
         };
-        (next_tokens.join(" "), left_tokens.join(" "), &body[left_idx + 1..])
+        (
+            next_tokens.join(" "),
+            left_tokens.join(" "),
+            &body[left_idx + 1..],
+        )
     } else if body.first() == Some(&"n/a") {
         let end_na = body.iter().take_while(|&&t| t == "n/a").count();
         ("n/a".to_string(), "n/a".to_string(), &body[end_na..])
@@ -968,14 +1052,20 @@ pub fn parse_systemd_timer_line(line: &str) -> Option<SystemTimerInfo> {
 
     let (last, passed) = if let Some(ago_idx) = rest.iter().position(|&t| t == "ago") {
         let split_pt = if ago_idx >= 4 && rest[1].contains('-') {
-            if ago_idx > 4 && (rest[4].starts_with('+') || rest[4].starts_with('-')) { 5 }
-            else { 4 }
+            if ago_idx > 4 && (rest[4].starts_with('+') || rest[4].starts_with('-')) {
+                5
+            } else {
+                4
+            }
         } else if ago_idx > 0 {
             ago_idx.saturating_sub(1)
         } else {
             ago_idx
         };
-        (rest[..split_pt].join(" "), rest[split_pt..=ago_idx].join(" "))
+        (
+            rest[..split_pt].join(" "),
+            rest[split_pt..=ago_idx].join(" "),
+        )
     } else if rest.first() == Some(&"n/a") {
         ("n/a".to_string(), "n/a".to_string())
     } else {
@@ -1008,7 +1098,9 @@ pub fn parse_who_line(line: &str) -> Option<UserSessionInfo> {
 
     let host = if let Some(last) = tokens.last() {
         if last.starts_with('(') && last.ends_with(')') {
-            last.trim_start_matches('(').trim_end_matches(')').to_string()
+            last.trim_start_matches('(')
+                .trim_end_matches(')')
+                .to_string()
         } else if tokens.len() > 4 {
             tokens[4..].join(" ")
         } else {
@@ -1104,7 +1196,10 @@ mod tests {
 
         let updated = update_systemd_boot_loader_conf(
             loader,
-            &[("timeout".to_string(), "5".to_string()), ("editor".to_string(), "no".to_string())],
+            &[
+                ("timeout".to_string(), "5".to_string()),
+                ("editor".to_string(), "no".to_string()),
+            ],
         );
         assert!(updated.contains("timeout 5\n"));
         assert!(updated.contains("editor no\n"));

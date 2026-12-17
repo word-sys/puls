@@ -75,8 +75,10 @@ pub struct NvmlClient {
     pcie_max_gen_fn: Option<unsafe extern "C" fn(NvmlDevice, *mut c_uint) -> c_uint>,
     pcie_max_width_fn: Option<unsafe extern "C" fn(NvmlDevice, *mut c_uint) -> c_uint>,
     throttle_fn: Option<unsafe extern "C" fn(NvmlDevice, *mut u64) -> c_uint>,
-    compute_procs_fn: Option<unsafe extern "C" fn(NvmlDevice, *mut c_uint, *mut NvmlProcessInfoV2) -> c_uint>,
-    graphics_procs_fn: Option<unsafe extern "C" fn(NvmlDevice, *mut c_uint, *mut NvmlProcessInfoV2) -> c_uint>,
+    compute_procs_fn:
+        Option<unsafe extern "C" fn(NvmlDevice, *mut c_uint, *mut NvmlProcessInfoV2) -> c_uint>,
+    graphics_procs_fn:
+        Option<unsafe extern "C" fn(NvmlDevice, *mut c_uint, *mut NvmlProcessInfoV2) -> c_uint>,
 }
 
 #[cfg(not(target_env = "musl"))]
@@ -211,11 +213,18 @@ impl NvmlClient {
         }
 
         let mut ver_buf = [0 as c_char; 80];
-        let driver_version = if unsafe { (self.driver_ver_fn)(ver_buf.as_mut_ptr(), ver_buf.len() as c_uint) } == NVML_SUCCESS {
-            unsafe { CStr::from_ptr(ver_buf.as_ptr()).to_string_lossy().into_owned() }
-        } else {
-            "Unknown".to_string()
-        };
+        let driver_version =
+            if unsafe { (self.driver_ver_fn)(ver_buf.as_mut_ptr(), ver_buf.len() as c_uint) }
+                == NVML_SUCCESS
+            {
+                unsafe {
+                    CStr::from_ptr(ver_buf.as_ptr())
+                        .to_string_lossy()
+                        .into_owned()
+                }
+            } else {
+                "Unknown".to_string()
+            };
 
         let mut gpus = Vec::with_capacity(count as usize);
 
@@ -226,83 +235,142 @@ impl NvmlClient {
             }
 
             let mut name_buf = [0 as c_char; 96];
-            let name = if unsafe { (self.device_name_fn)(dev, name_buf.as_mut_ptr(), name_buf.len() as c_uint) } == NVML_SUCCESS {
-                unsafe { CStr::from_ptr(name_buf.as_ptr()).to_string_lossy().into_owned() }
+            let name = if unsafe {
+                (self.device_name_fn)(dev, name_buf.as_mut_ptr(), name_buf.len() as c_uint)
+            } == NVML_SUCCESS
+            {
+                unsafe {
+                    CStr::from_ptr(name_buf.as_ptr())
+                        .to_string_lossy()
+                        .into_owned()
+                }
             } else {
                 format!("NVIDIA GPU {}", i)
             };
 
             let mut util = NvmlUtilization::default();
-            let (utilization, memory_utilization) = if unsafe { (self.util_rates_fn)(dev, &mut util) } == NVML_SUCCESS {
-                (util.gpu, Some(util.memory))
-            } else {
-                (0, None)
-            };
+            let (utilization, memory_utilization) =
+                if unsafe { (self.util_rates_fn)(dev, &mut util) } == NVML_SUCCESS {
+                    (util.gpu, Some(util.memory))
+                } else {
+                    (0, None)
+                };
 
             let mut mem = NvmlMemory::default();
-            let (memory_used, memory_total) = if unsafe { (self.mem_info_fn)(dev, &mut mem) } == NVML_SUCCESS {
-                (mem.used, mem.total)
-            } else {
-                (0, 0)
-            };
+            let (memory_used, memory_total) =
+                if unsafe { (self.mem_info_fn)(dev, &mut mem) } == NVML_SUCCESS {
+                    (mem.used, mem.total)
+                } else {
+                    (0, 0)
+                };
 
             let mut temp: c_uint = 0;
-            let temperature = if unsafe { (self.temp_fn)(dev, NVML_TEMPERATURE_GPU, &mut temp) } == NVML_SUCCESS {
+            let temperature = if unsafe { (self.temp_fn)(dev, NVML_TEMPERATURE_GPU, &mut temp) }
+                == NVML_SUCCESS
+            {
                 temp
             } else {
                 0
             };
 
-            let power_usage = self.power_usage_fn.and_then(|f| {
-                let mut mw: c_uint = 0;
-                if unsafe { f(dev, &mut mw) } == NVML_SUCCESS { Some(mw) } else { None }
-            }).unwrap_or(0);
+            let power_usage = self
+                .power_usage_fn
+                .and_then(|f| {
+                    let mut mw: c_uint = 0;
+                    if unsafe { f(dev, &mut mw) } == NVML_SUCCESS {
+                        Some(mw)
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or(0);
 
             let power_limit = self.power_limit_fn.and_then(|f| {
                 let mut mw: c_uint = 0;
-                if unsafe { f(dev, &mut mw) } == NVML_SUCCESS { Some(mw) } else { None }
+                if unsafe { f(dev, &mut mw) } == NVML_SUCCESS {
+                    Some(mw)
+                } else {
+                    None
+                }
             });
 
-            let graphics_clock = self.clock_info_fn.and_then(|f| {
-                let mut mhz: c_uint = 0;
-                if unsafe { f(dev, NVML_CLOCK_GRAPHICS, &mut mhz) } == NVML_SUCCESS { Some(mhz) } else { None }
-            }).unwrap_or(0);
+            let graphics_clock = self
+                .clock_info_fn
+                .and_then(|f| {
+                    let mut mhz: c_uint = 0;
+                    if unsafe { f(dev, NVML_CLOCK_GRAPHICS, &mut mhz) } == NVML_SUCCESS {
+                        Some(mhz)
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or(0);
 
-            let memory_clock = self.clock_info_fn.and_then(|f| {
-                let mut mhz: c_uint = 0;
-                if unsafe { f(dev, NVML_CLOCK_MEM, &mut mhz) } == NVML_SUCCESS { Some(mhz) } else { None }
-            }).unwrap_or(0);
+            let memory_clock = self
+                .clock_info_fn
+                .and_then(|f| {
+                    let mut mhz: c_uint = 0;
+                    if unsafe { f(dev, NVML_CLOCK_MEM, &mut mhz) } == NVML_SUCCESS {
+                        Some(mhz)
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or(0);
 
             let fan_speed = self.fan_speed_fn.and_then(|f| {
                 let mut pct: c_uint = 0;
-                if unsafe { f(dev, &mut pct) } == NVML_SUCCESS { Some(pct) } else { None }
+                if unsafe { f(dev, &mut pct) } == NVML_SUCCESS {
+                    Some(pct)
+                } else {
+                    None
+                }
             });
 
             let pci_link_gen = self.pcie_curr_gen_fn.and_then(|f| {
                 let mut g: c_uint = 0;
-                if unsafe { f(dev, &mut g) } == NVML_SUCCESS { Some(g) } else { None }
+                if unsafe { f(dev, &mut g) } == NVML_SUCCESS {
+                    Some(g)
+                } else {
+                    None
+                }
             });
             let pci_link_width = self.pcie_curr_width_fn.and_then(|f| {
                 let mut w: c_uint = 0;
-                if unsafe { f(dev, &mut w) } == NVML_SUCCESS { Some(w) } else { None }
+                if unsafe { f(dev, &mut w) } == NVML_SUCCESS {
+                    Some(w)
+                } else {
+                    None
+                }
             });
             let pci_link_gen_max = self.pcie_max_gen_fn.and_then(|f| {
                 let mut g: c_uint = 0;
-                if unsafe { f(dev, &mut g) } == NVML_SUCCESS { Some(g) } else { None }
+                if unsafe { f(dev, &mut g) } == NVML_SUCCESS {
+                    Some(g)
+                } else {
+                    None
+                }
             });
             let pci_link_width_max = self.pcie_max_width_fn.and_then(|f| {
                 let mut w: c_uint = 0;
-                if unsafe { f(dev, &mut w) } == NVML_SUCCESS { Some(w) } else { None }
+                if unsafe { f(dev, &mut w) } == NVML_SUCCESS {
+                    Some(w)
+                } else {
+                    None
+                }
             });
 
-            let (throttle_reasons, is_throttling) = self.throttle_fn.map(|f| {
-                let mut mask: u64 = 0;
-                if unsafe { f(dev, &mut mask) } == NVML_SUCCESS {
-                    crate::monitors::gpu_monitor::parse_nvidia_throttle_mask(mask)
-                } else {
-                    (None, false)
-                }
-            }).unwrap_or((None, false));
+            let (throttle_reasons, is_throttling) = self
+                .throttle_fn
+                .map(|f| {
+                    let mut mask: u64 = 0;
+                    if unsafe { f(dev, &mut mask) } == NVML_SUCCESS {
+                        crate::monitors::gpu_monitor::parse_nvidia_throttle_mask(mask)
+                    } else {
+                        (None, false)
+                    }
+                })
+                .unwrap_or((None, false));
 
             let gpu_processes = self.query_device_processes(dev);
 
@@ -340,13 +408,19 @@ impl NvmlClient {
 
     fn query_device_processes(&self, dev: NvmlDevice) -> Vec<(u32, u64)> {
         let mut by_pid: HashMap<u32, u64> = HashMap::new();
-        for func in [self.compute_procs_fn, self.graphics_procs_fn].into_iter().flatten() {
+        for func in [self.compute_procs_fn, self.graphics_procs_fn]
+            .into_iter()
+            .flatten()
+        {
             let mut count: c_uint = 32;
             let mut buf = [NvmlProcessInfoV2::default(); 32];
             if unsafe { func(dev, &mut count, buf.as_mut_ptr()) } == NVML_SUCCESS {
                 for entry in buf.iter().take((count as usize).min(buf.len())) {
-                    // NVML returns u64::MAX when usedGpuMemory is unavailable (e.g. WDDM/vGPU)
-                    let mem = if entry.used_gpu_memory == u64::MAX { 0 } else { entry.used_gpu_memory };
+                    let mem = if entry.used_gpu_memory == u64::MAX {
+                        0
+                    } else {
+                        entry.used_gpu_memory
+                    };
                     let slot = by_pid.entry(entry.pid).or_insert(0);
                     if mem > *slot {
                         *slot = mem;

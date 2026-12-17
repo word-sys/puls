@@ -1,0 +1,247 @@
+use super::*;
+
+pub(crate) fn handle_settings_modal_key(
+    state: &mut AppState,
+    key: crate::term::event::KeyEvent,
+) -> bool {
+    if state.show_settings_modal {
+        match key.code {
+            KeyCode::Esc | KeyCode::F(2) | KeyCode::Char('q') | KeyCode::Char('Q') => {
+                state.show_settings_modal = false;
+                persist_settings(state);
+            }
+            KeyCode::Up | KeyCode::Char('k') => {
+                state.settings_selected_idx = state.settings_selected_idx.saturating_sub(1);
+            }
+            KeyCode::Down | KeyCode::Char('j') => {
+                if state.settings_selected_idx < 5 {
+                    state.settings_selected_idx += 1;
+                }
+            }
+            KeyCode::Left | KeyCode::Char('h') => {
+                modify_setting(state, -1);
+                persist_settings(state);
+            }
+            KeyCode::Right | KeyCode::Char('l') | KeyCode::Enter | KeyCode::Char(' ') => {
+                modify_setting(state, 1);
+                persist_settings(state);
+            }
+            _ => {}
+        }
+        return true;
+    }
+    false
+}
+
+pub(crate) fn handle_edit_key(state: &mut AppState, key: crate::term::event::KeyEvent) -> bool {
+    let is_editing =
+        state.editing_config.is_some() || state.editing_service.is_some() || state.editing_filter;
+    if is_editing {
+        match key.code {
+            KeyCode::Esc => {
+                if state.editing_filter {
+                    state.editing_filter = false;
+                    state.edit_buffer.clear();
+                } else {
+                    state.editing_config = None;
+                    state.editing_service = None;
+                    state.edit_buffer.clear();
+                }
+            }
+            KeyCode::Enter => {
+                if state.editing_filter {
+                    if state.active_tab == 9 {
+                        state.log_filter = state.edit_buffer.clone();
+                        state.editing_filter = false;
+                        state.edit_buffer.clear();
+                        let sys_mgr = system_service::SystemManager::new();
+                        let boot_id = state
+                            .boots
+                            .get(state.current_boot_idx)
+                            .map(|b| b.id.as_str());
+                        state.logs = sys_mgr.get_logs(1000, Some(&state.log_filter), boot_id);
+                        state.logs_table_state.select(Some(0));
+                    } else if state.active_tab == 1 {
+                        state.filter_text = state.edit_buffer.clone();
+                        state.editing_filter = false;
+                        state.edit_buffer.clear();
+                        state.process_table_state.select(Some(0));
+                    } else if state.active_tab == 5 {
+                        state.socket_filter = state.edit_buffer.clone();
+                        state.editing_filter = false;
+                        state.edit_buffer.clear();
+                        state.network_socket_scroll = 0;
+                    }
+                } else if let Some(idx) = state.editing_config {
+                    let new_val = state.edit_buffer.clone();
+                    if state.config_subtab == 1 {
+                        if let Some(item) = state.sysctl_items.get_mut(idx) {
+                            item.value = new_val;
+                        }
+                    } else if let Some(item) = state.config_items.get_mut(idx) {
+                        item.value = new_val;
+                    }
+                    state.editing_config = None;
+                    state.edit_buffer.clear();
+                } else if state.editing_service.is_some() {
+                    state.editing_service = None;
+                    state.edit_buffer.clear();
+                }
+            }
+            KeyCode::Backspace => {
+                state.edit_buffer.pop();
+            }
+            KeyCode::Char(c)
+                if !key.modifiers.contains(KeyModifiers::CONTROL)
+                    && !key.modifiers.contains(KeyModifiers::ALT) =>
+            {
+                state.edit_buffer.push(c);
+            }
+            _ => {}
+        }
+        return true;
+    }
+    false
+}
+
+pub(crate) fn handle_signal_modal_key(
+    state: &mut AppState,
+    key: crate::term::event::KeyEvent,
+) -> bool {
+    if let Some((pid, _name, ref mut sel_idx)) = state.signal_modal.as_mut() {
+        let pid = *pid;
+        match key.code {
+            KeyCode::Up | KeyCode::Char('k') => {
+                if *sel_idx > 0 {
+                    *sel_idx -= 1;
+                } else {
+                    *sel_idx = crate::types::POSIX_SIGNALS.len() - 1;
+                }
+                return true;
+            }
+            KeyCode::Down | KeyCode::Char('j') => {
+                if *sel_idx < crate::types::POSIX_SIGNALS.len() - 1 {
+                    *sel_idx += 1;
+                } else {
+                    *sel_idx = 0;
+                }
+                return true;
+            }
+            KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('n') | KeyCode::Char('N') => {
+                state.signal_modal = None;
+                return true;
+            }
+            KeyCode::Enter | KeyCode::Char('y') | KeyCode::Char('Y') => {
+                let sig_num = crate::types::POSIX_SIGNALS[*sel_idx].num;
+                state.signal_modal = None;
+
+                if let Err(err) = crate::sys::ffi::send_signal(pid, sig_num) {
+                    state.service_status_modal = Some(("Signal Failed".to_string(), err));
+                }
+                return true;
+            }
+            _ => {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+pub(crate) fn handle_affinity_modal_key(
+    state: &mut AppState,
+    key: crate::term::event::KeyEvent,
+) -> bool {
+    if let Some((pid, _name, ref mut mask, ref mut cursor)) = state.affinity_modal.as_mut() {
+        let pid = *pid;
+        let len = mask.len().max(1);
+        match key.code {
+            KeyCode::Left | KeyCode::Char('h') => {
+                *cursor = if *cursor == 0 { len - 1 } else { *cursor - 1 };
+                return true;
+            }
+            KeyCode::Right | KeyCode::Char('l') => {
+                *cursor = (*cursor + 1) % len;
+                return true;
+            }
+            KeyCode::Up | KeyCode::Char('k') => {
+                *cursor = cursor.saturating_sub(8);
+                return true;
+            }
+            KeyCode::Down | KeyCode::Char('j') => {
+                *cursor = (*cursor + 8).min(len - 1);
+                return true;
+            }
+            KeyCode::Char(' ') => {
+                if let Some(slot) = mask.get_mut(*cursor) {
+                    *slot = !*slot;
+                }
+                return true;
+            }
+            KeyCode::Char('a') | KeyCode::Char('A') => {
+                let all_on = mask.iter().all(|&b| b);
+                for slot in mask.iter_mut() {
+                    *slot = !all_on;
+                }
+                return true;
+            }
+            KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('Q') => {
+                state.affinity_modal = None;
+                return true;
+            }
+            KeyCode::Enter => {
+                let selected_cpus: Vec<usize> = mask
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, &on)| if on { Some(i) } else { None })
+                    .collect();
+                state.affinity_modal = None;
+                if let Err(err) = crate::sys::ffi::set_cpu_affinity(pid, &selected_cpus) {
+                    state.service_status_modal = Some(("CPU Affinity Failed".to_string(), err));
+                }
+                return true;
+            }
+            _ => return true,
+        }
+    }
+    false
+}
+
+pub(crate) fn handle_ioprio_modal_key(
+    state: &mut AppState,
+    key: crate::term::event::KeyEvent,
+) -> bool {
+    if let Some((pid, _name, ref mut sel_idx)) = state.ioprio_modal.as_mut() {
+        let pid = *pid;
+        let count = crate::types::IO_PRIORITY_PRESETS.len();
+        match key.code {
+            KeyCode::Up | KeyCode::Char('k') => {
+                *sel_idx = if *sel_idx == 0 {
+                    count - 1
+                } else {
+                    *sel_idx - 1
+                };
+                return true;
+            }
+            KeyCode::Down | KeyCode::Char('j') => {
+                *sel_idx = (*sel_idx + 1) % count;
+                return true;
+            }
+            KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('Q') => {
+                state.ioprio_modal = None;
+                return true;
+            }
+            KeyCode::Enter => {
+                let preset = &crate::types::IO_PRIORITY_PRESETS[*sel_idx];
+                state.ioprio_modal = None;
+                if let Err(err) = crate::sys::ffi::set_io_priority(pid, preset.class, preset.level)
+                {
+                    state.service_status_modal = Some(("I/O Priority Failed".to_string(), err));
+                }
+                return true;
+            }
+            _ => return true,
+        }
+    }
+    false
+}

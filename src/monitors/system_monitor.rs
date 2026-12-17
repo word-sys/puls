@@ -1,6 +1,6 @@
 use std::collections::HashMap;
-use std::time::Instant;
 use std::fs;
+use std::time::Instant;
 
 use crate::sys::procfs::{self, CpuInfo, CpuTicks, DiskStatsData, MemInfo};
 use crate::sys::sysfs::{self, HwmonScanner};
@@ -96,7 +96,7 @@ impl SystemMonitor {
         let cpu_info = procfs::read_cpu_info();
         let (_, boot_time) = procfs::read_uptime_and_boot_time();
         let now = Instant::now();
-        
+
         Self {
             hwmon_scanner,
             cached_sensors,
@@ -120,7 +120,7 @@ impl SystemMonitor {
             memory_details_cache: None,
         }
     }
-    
+
     pub fn get_system_info(&self) -> Vec<(String, String)> {
         let (uptime, boot_time) = procfs::read_uptime_and_boot_time();
         let load = procfs::read_load_average();
@@ -131,17 +131,31 @@ impl SystemMonitor {
             ("Kernel".into(), procfs::read_kernel_version()),
             ("Hostname".into(), procfs::read_hostname()),
             ("CPU".into(), self.cpu_info.brand.clone()),
-            ("Cores".into(), format!("{} Physical / {} Logical",
-                self.cpu_info.physical_cores,
-                self.cpu_info.logical_cores)),
+            (
+                "Cores".into(),
+                format!(
+                    "{} Physical / {} Logical",
+                    self.cpu_info.physical_cores, self.cpu_info.logical_cores
+                ),
+            ),
             ("Total Memory".into(), format_size(self.mem_info.total)),
             ("Vendor".into(), self.cpu_info.vendor.clone()),
             ("Family".into(), self.cpu_info.family.clone()),
             ("L1 Cache".into(), l1),
             ("L2 Cache".into(), l2),
-            ("L3 Cache".into(), if l3 != "N/A" { l3 } else { self.cpu_info.cache_size.clone() }),
+            (
+                "L3 Cache".into(),
+                if l3 != "N/A" {
+                    l3
+                } else {
+                    self.cpu_info.cache_size.clone()
+                },
+            ),
             ("BogoMIPS".into(), self.cpu_info.bogomips.clone()),
-            ("Virtualization".into(), self.cpu_info.virtualization.clone()),
+            (
+                "Virtualization".into(),
+                self.cpu_info.virtualization.clone(),
+            ),
         ];
 
         info.extend(vec![
@@ -159,7 +173,10 @@ impl SystemMonitor {
                     "Unknown".to_string()
                 }
             }),
-            ("Load Average".into(), format!("{:.2}, {:.2}, {:.2}", load.0, load.1, load.2)),
+            (
+                "Load Average".into(),
+                format!("{:.2}, {:.2}, {:.2}", load.0, load.1, load.2),
+            ),
         ]);
         info
     }
@@ -167,10 +184,10 @@ impl SystemMonitor {
     pub fn get_total_memory(&self) -> u64 {
         self.mem_info.total
     }
-    
+
     pub fn get_memory_details(&self) -> (String, String, String, String) {
         let mut mem_type = "N/A".to_string();
-        let mut mem_gen = "N/A".to_string(); 
+        let mut mem_gen = "N/A".to_string();
         let mut mem_speed = "N/A".to_string();
         let mut mem_temp = "N/A".to_string();
 
@@ -207,12 +224,15 @@ impl SystemMonitor {
                         let line = line.trim();
                         if line.starts_with("Type:") && mem_gen == "N/A" {
                             let t = line.split(':').next_back().unwrap_or("").trim();
-                            if !t.is_empty() && !["Unknown", "Other", "<OUT OF SPEC>"].contains(&t) {
+                            if !t.is_empty() && !["Unknown", "Other", "<OUT OF SPEC>"].contains(&t)
+                            {
                                 mem_gen = t.to_string();
                             }
                         } else if line.starts_with("Speed:") && mem_speed == "N/A" {
                             let s = line.split(':').next_back().unwrap_or("").trim();
-                            if !s.is_empty() && !["Unknown", "Unknown Speed", "0 MT/s", "0 MHz"].contains(&s) {
+                            if !s.is_empty()
+                                && !["Unknown", "Unknown Speed", "0 MT/s", "0 MHz"].contains(&s)
+                            {
                                 mem_speed = s.to_string();
                             }
                         } else if line.starts_with("Form Factor:") && mem_type == "N/A" {
@@ -234,7 +254,9 @@ impl SystemMonitor {
                         for dimm_entry in dimm_entries.flatten() {
                             let fname = dimm_entry.file_name().to_string_lossy().into_owned();
                             if fname.starts_with("dimm") || fname.starts_with("rank") {
-                                if let Ok(dtype) = fs::read_to_string(dimm_entry.path().join("dimm_dev_type")) {
+                                if let Ok(dtype) =
+                                    fs::read_to_string(dimm_entry.path().join("dimm_dev_type"))
+                                {
                                     let dt = dtype.trim();
                                     if !dt.is_empty() && dt != "Unknown" {
                                         mem_gen = dt.to_string();
@@ -244,7 +266,9 @@ impl SystemMonitor {
                             }
                         }
                     }
-                    if mem_gen != "N/A" && mem_gen != "Unknown" { break; }
+                    if mem_gen != "N/A" && mem_gen != "Unknown" {
+                        break;
+                    }
                 }
             }
         }
@@ -255,7 +279,7 @@ impl SystemMonitor {
 
         (mem_type, mem_gen, mem_speed, mem_temp)
     }
-    
+
     pub fn refresh_core_metrics(&mut self) {
         let (global_cpu, core_cpus) = procfs::read_cpu_ticks();
         self.prev_global_cpu = self.curr_global_cpu;
@@ -267,7 +291,10 @@ impl SystemMonitor {
 
     pub fn update_processes(&mut self, show_system: bool, filter: &str) -> Vec<ProcessInfo> {
         let now = Instant::now();
-        let elapsed_secs = now.duration_since(self.last_proc_update).as_secs_f64().max(0.1);
+        let elapsed_secs = now
+            .duration_since(self.last_proc_update)
+            .as_secs_f64()
+            .max(0.1);
         self.last_proc_update = now;
 
         let scanned = procfs::scan_processes();
@@ -291,14 +318,15 @@ impl SystemMonitor {
                 0.0
             };
 
-            let (read_rate, write_rate) = if let Some(&(prev_r, prev_w)) = self.prev_proc_io.get(&pid) {
-                (
-                    calculate_rate(proc_item.io_read_bytes, prev_r, elapsed_secs),
-                    calculate_rate(proc_item.io_write_bytes, prev_w, elapsed_secs),
-                )
-            } else {
-                (0, 0)
-            };
+            let (read_rate, write_rate) =
+                if let Some(&(prev_r, prev_w)) = self.prev_proc_io.get(&pid) {
+                    (
+                        calculate_rate(proc_item.io_read_bytes, prev_r, elapsed_secs),
+                        calculate_rate(proc_item.io_write_bytes, prev_w, elapsed_secs),
+                    )
+                } else {
+                    (0, 0)
+                };
 
             next_ticks.insert(pid, proc_item.stat.total_ticks);
             next_io.insert(pid, (proc_item.io_read_bytes, proc_item.io_write_bytes));
@@ -353,7 +381,7 @@ impl SystemMonitor {
         self.last_proc_cpu = next_cpu;
         processes
     }
-    
+
     pub fn get_detailed_process(&self, pid: Pid) -> Option<DetailedProcessInfo> {
         let (uid, stat, command, cwd, environ) = procfs::read_process_single(pid)?;
         let start_epoch = self
@@ -392,7 +420,11 @@ impl SystemMonitor {
             memory_vms: stat.vsize_bytes,
             command,
             start_time,
-            parent: if stat.ppid > 0 { Some(stat.ppid.to_string()) } else { None },
+            parent: if stat.ppid > 0 {
+                Some(stat.ppid.to_string())
+            } else {
+                None
+            },
             environ,
             threads: if !thread_list.is_empty() {
                 thread_list.len() as u32
@@ -417,44 +449,53 @@ impl SystemMonitor {
             io_priority,
         })
     }
-    
+
     pub fn get_cores(&self) -> Vec<CoreInfo> {
         let (core_sensors, cpu_temp_global) = sysfs::extract_cpu_core_temps(&self.cached_sensors);
 
         let core_count = self.curr_core_cpus.len().max(1);
-        self.curr_core_cpus.iter().enumerate().map(|(i, curr_ticks)| {
-            let usage = self.prev_core_cpus
-                .get(i)
-                .map(|prev| curr_ticks.usage_percent(prev))
-                .unwrap_or(0.0);
-            let fallback_mhz = self.cpu_info.core_mhz.get(i).copied().unwrap_or(0);
-            let freq = procfs::read_core_freq_mhz(i, fallback_mhz);
+        self.curr_core_cpus
+            .iter()
+            .enumerate()
+            .map(|(i, curr_ticks)| {
+                let usage = self
+                    .prev_core_cpus
+                    .get(i)
+                    .map(|prev| curr_ticks.usage_percent(prev))
+                    .unwrap_or(0.0);
+                let fallback_mhz = self.cpu_info.core_mhz.get(i).copied().unwrap_or(0);
+                let freq = procfs::read_core_freq_mhz(i, fallback_mhz);
 
-            let temp = core_sensors.iter()
-                .find(|(id, _)| *id == i as u32)
-                .map(|(_, t)| *t)
-                .or_else(|| {
-                    if !core_sensors.is_empty() {
-                        let sensor_idx = (i * core_sensors.len() / core_count).min(core_sensors.len() - 1);
-                        Some(core_sensors[sensor_idx].1)
-                    } else {
-                        None
-                    }
-                })
-                .or(cpu_temp_global);
+                let temp = core_sensors
+                    .iter()
+                    .find(|(id, _)| *id == i as u32)
+                    .map(|(_, t)| *t)
+                    .or_else(|| {
+                        if !core_sensors.is_empty() {
+                            let sensor_idx =
+                                (i * core_sensors.len() / core_count).min(core_sensors.len() - 1);
+                            Some(core_sensors[sensor_idx].1)
+                        } else {
+                            None
+                        }
+                    })
+                    .or(cpu_temp_global);
 
-            CoreInfo {
-                usage,
-                freq,
-                temp,
-            }
-        }).collect()
+                CoreInfo { usage, freq, temp }
+            })
+            .collect()
     }
-    
-    pub fn collect_disk_metrics(&mut self, include_mounts: bool) -> (Vec<DetailedDiskInfo>, u64, u64) {
+
+    pub fn collect_disk_metrics(
+        &mut self,
+        include_mounts: bool,
+    ) -> (Vec<DetailedDiskInfo>, u64, u64) {
         let now = Instant::now();
-        let elapsed = now.duration_since(self.last_disk_update).as_secs_f64().max(0.1);
-        
+        let elapsed = now
+            .duration_since(self.last_disk_update)
+            .as_secs_f64()
+            .max(0.1);
+
         let current_disk_stats = procfs::read_diskstats();
 
         let mut total_read_rate = 0u64;
@@ -467,8 +508,10 @@ impl SystemMonitor {
                 continue;
             }
             if let Some(prev) = self.prev_disk_stats.get(dev) {
-                let read_rate = (curr.read_bytes.saturating_sub(prev.read_bytes) as f64 / elapsed) as u64;
-                let write_rate = (curr.write_bytes.saturating_sub(prev.write_bytes) as f64 / elapsed) as u64;
+                let read_rate =
+                    (curr.read_bytes.saturating_sub(prev.read_bytes) as f64 / elapsed) as u64;
+                let write_rate =
+                    (curr.write_bytes.saturating_sub(prev.write_bytes) as f64 / elapsed) as u64;
                 total_read_rate = total_read_rate.saturating_add(read_rate);
                 total_write_rate = total_write_rate.saturating_add(write_rate);
             }
@@ -476,81 +519,91 @@ impl SystemMonitor {
 
         let result = if include_mounts {
             let mounts = procfs::read_mounts();
-            mounts.into_iter().filter_map(|mount| {
-                let fs_usage = procfs::stat_filesystem(&mount.mount_point)?;
-                if fs_usage.total == 0 {
-                    return None;
-                }
-                let used = fs_usage.total.saturating_sub(fs_usage.free);
-                let block_dev = mount.device.split('/').next_back().unwrap_or(&mount.device);
+            mounts
+                .into_iter()
+                .filter_map(|mount| {
+                    let fs_usage = procfs::stat_filesystem(&mount.mount_point)?;
+                    if fs_usage.total == 0 {
+                        return None;
+                    }
+                    let used = fs_usage.total.saturating_sub(fs_usage.free);
+                    let block_dev = mount.device.split('/').next_back().unwrap_or(&mount.device);
 
-                let base_dev = if block_dev.starts_with("nvme") {
-                    if let Some(pos) = block_dev.find('p') {
-                        if block_dev[pos + 1..].chars().all(|c| c.is_ascii_digit()) {
-                            &block_dev[..pos]
+                    let base_dev = if block_dev.starts_with("nvme") {
+                        if let Some(pos) = block_dev.find('p') {
+                            if block_dev[pos + 1..].chars().all(|c| c.is_ascii_digit()) {
+                                &block_dev[..pos]
+                            } else {
+                                block_dev
+                            }
                         } else {
                             block_dev
                         }
                     } else {
-                        block_dev
-                    }
-                } else {
-                    block_dev.trim_end_matches(|c: char| c.is_ascii_digit())
-                };
-
-                let temp = sysfs::find_disk_temp(&self.cached_sensors, block_dev);
-
-                let mut health_pct: Option<u8> = None;
-                let mut power_cycles: Option<u64> = None;
-
-                if base_dev.starts_with("nvme") {
-                    if let Ok(val) = fs::read_to_string(format!("/sys/block/{}/device/percentage_used", base_dev)) {
-                        if let Ok(pct) = val.trim().parse::<u8>() {
-                            health_pct = Some(100u8.saturating_sub(pct));
-                        }
-                    }
-                    if let Ok(val) = fs::read_to_string(format!("/sys/block/{}/device/power_cycles", base_dev)) {
-                        power_cycles = val.trim().parse::<u64>().ok();
-                    }
-                }
-
-                let is_ssd = fs::read_to_string(format!("/sys/block/{}/queue/rotational", base_dev))
-                    .ok()
-                    .and_then(|v| v.trim().parse::<u8>().ok())
-                    .map(|v| v == 0);
-                let io_scheduler = sysfs::read_block_scheduler(base_dev);
-
-                let (read_rate, write_rate, await_ms, busy_pct) =
-                    if let (Some(curr), Some(prev)) = (
-                        current_disk_stats.get(block_dev),
-                        self.prev_disk_stats.get(block_dev),
-                    ) {
-                        procfs::compute_disk_io_metrics(curr, prev, elapsed)
-                    } else {
-                        (0, 0, 0.0, 0.0)
+                        block_dev.trim_end_matches(|c: char| c.is_ascii_digit())
                     };
 
-                Some(DetailedDiskInfo {
-                    name: mount.mount_point,
-                    device: mount.device,
-                    fs: mount.fs_type,
-                    total: fs_usage.total,
-                    free: fs_usage.free,
-                    used,
-                    read_rate,
-                    write_rate,
-                    await_ms,
-                    busy_pct,
-                    is_ssd,
-                    temp,
-                    health_pct,
-                    power_cycles,
-                    inodes_total: fs_usage.inodes_total,
-                    inodes_used: fs_usage.inodes_used,
-                    io_scheduler,
-                    mount_options: Some(mount.options),
+                    let temp = sysfs::find_disk_temp(&self.cached_sensors, block_dev);
+
+                    let mut health_pct: Option<u8> = None;
+                    let mut power_cycles: Option<u64> = None;
+
+                    if base_dev.starts_with("nvme") {
+                        if let Ok(val) = fs::read_to_string(format!(
+                            "/sys/block/{}/device/percentage_used",
+                            base_dev
+                        )) {
+                            if let Ok(pct) = val.trim().parse::<u8>() {
+                                health_pct = Some(100u8.saturating_sub(pct));
+                            }
+                        }
+                        if let Ok(val) = fs::read_to_string(format!(
+                            "/sys/block/{}/device/power_cycles",
+                            base_dev
+                        )) {
+                            power_cycles = val.trim().parse::<u64>().ok();
+                        }
+                    }
+
+                    let is_ssd =
+                        fs::read_to_string(format!("/sys/block/{}/queue/rotational", base_dev))
+                            .ok()
+                            .and_then(|v| v.trim().parse::<u8>().ok())
+                            .map(|v| v == 0);
+                    let io_scheduler = sysfs::read_block_scheduler(base_dev);
+
+                    let (read_rate, write_rate, await_ms, busy_pct) =
+                        if let (Some(curr), Some(prev)) = (
+                            current_disk_stats.get(block_dev),
+                            self.prev_disk_stats.get(block_dev),
+                        ) {
+                            procfs::compute_disk_io_metrics(curr, prev, elapsed)
+                        } else {
+                            (0, 0, 0.0, 0.0)
+                        };
+
+                    Some(DetailedDiskInfo {
+                        name: mount.mount_point,
+                        device: mount.device,
+                        fs: mount.fs_type,
+                        total: fs_usage.total,
+                        free: fs_usage.free,
+                        used,
+                        read_rate,
+                        write_rate,
+                        await_ms,
+                        busy_pct,
+                        is_ssd,
+                        temp,
+                        health_pct,
+                        power_cycles,
+                        inodes_total: fs_usage.inodes_total,
+                        inodes_used: fs_usage.inodes_used,
+                        io_scheduler,
+                        mount_options: Some(mount.options),
+                    })
                 })
-            }).collect()
+                .collect()
         } else {
             Vec::new()
         };
@@ -559,12 +612,15 @@ impl SystemMonitor {
         self.last_disk_update = now;
         (result, total_read_rate, total_write_rate)
     }
-    
+
     pub fn get_networks(&mut self) -> Vec<DetailedNetInfo> {
         let now = Instant::now();
-        let elapsed_secs = now.duration_since(self.last_net_update).as_secs_f64().max(0.1);
+        let elapsed_secs = now
+            .duration_since(self.last_net_update)
+            .as_secs_f64()
+            .max(0.1);
         self.last_net_update = now;
-        
+
         let mut current_net_usage = HashMap::new();
         let net_devs = procfs::read_net_dev();
         let wifi_map = procfs::read_wireless_info();
@@ -578,19 +634,19 @@ impl SystemMonitor {
                 } else {
                     (0, 0)
                 };
-                
+
                 current_net_usage.insert(
                     dev.name.clone(),
                     NetworkStats {
                         rx: dev.rx_bytes,
                         tx: dev.tx_bytes,
-                    }
+                    },
                 );
 
                 let is_up = sysfs::is_net_interface_up(&dev.name);
                 let (link_speed_mbps, mtu) = sysfs::read_net_link_meta(&dev.name);
                 let wifi = wifi_map.get(&dev.name).copied();
-                
+
                 DetailedNetInfo {
                     name: dev.name,
                     down_rate,
@@ -607,14 +663,19 @@ impl SystemMonitor {
                 }
             })
             .collect();
-        
+
         self.prev_net_usage = current_net_usage;
         networks
     }
-    
-    pub fn get_global_usage(&mut self, total_net_down: u64, total_net_up: u64, 
-                           total_disk_read: u64, total_disk_write: u64,
-                           gpu_util: Option<u32>) -> GlobalUsage {
+
+    pub fn get_global_usage(
+        &mut self,
+        total_net_down: u64,
+        total_net_up: u64,
+        total_disk_read: u64,
+        total_disk_write: u64,
+        gpu_util: Option<u32>,
+    ) -> GlobalUsage {
         let load = procfs::read_load_average();
         let (uptime, _) = procfs::read_uptime_and_boot_time();
 
@@ -640,7 +701,7 @@ impl SystemMonitor {
             ..Default::default()
         }
     }
-    
+
     pub fn get_temperatures(&self) -> SystemTemperatures {
         let (_, cpu_temp) = sysfs::extract_cpu_core_temps(&self.cached_sensors);
         SystemTemperatures { cpu_temp }
@@ -649,14 +710,16 @@ impl SystemMonitor {
     pub fn get_sensors(&self) -> Vec<SensorInfo> {
         self.cached_sensors.clone()
     }
-    
+
     pub fn calculate_total_network_io(&self, networks: &[DetailedNetInfo]) -> (u64, u64) {
         let total_down = networks.iter().map(|n| n.down_rate).sum();
         let total_up = networks.iter().map(|n| n.up_rate).sum();
         (total_down, total_up)
     }
 
-    pub fn get_process_fds(pid: Pid) -> (Option<u32>, Option<u32>, Option<u32>, Vec<ProcessFdInfo>) {
+    pub fn get_process_fds(
+        pid: Pid,
+    ) -> (Option<u32>, Option<u32>, Option<u32>, Vec<ProcessFdInfo>) {
         let fd_dir = format!("/proc/{}/fd", pid);
         if let Ok(entries) = fs::read_dir(fd_dir) {
             let mut total = 0;
@@ -711,9 +774,13 @@ impl SystemMonitor {
             for entry in entries.flatten() {
                 let tid = entry.file_name().to_string_lossy().to_string();
                 let comm_path = entry.path().join("comm");
-                let comm = fs::read_to_string(comm_path).unwrap_or_else(|_| "unknown".to_string()).trim().to_string();
-                
-                let status = if let Ok(stat_content) = fs::read_to_string(entry.path().join("stat")) {
+                let comm = fs::read_to_string(comm_path)
+                    .unwrap_or_else(|_| "unknown".to_string())
+                    .trim()
+                    .to_string();
+
+                let status = if let Ok(stat_content) = fs::read_to_string(entry.path().join("stat"))
+                {
                     if let Some(idx) = stat_content.rfind(')') {
                         let rest = stat_content[idx + 1..].trim_start();
                         match rest.chars().next() {
@@ -729,7 +796,8 @@ impl SystemMonitor {
                             Some('P') => "Parked",
                             Some('I') => "Idle",
                             _ => "Unknown",
-                        }.to_string()
+                        }
+                        .to_string()
                     } else {
                         "Unknown".to_string()
                     }
@@ -781,34 +849,60 @@ impl Default for SystemMonitor {
     }
 }
 
-pub fn sort_processes(processes: &mut [ProcessInfo], sort_by: &ProcessSortBy, ascending: bool, total_memory: u64) {
+pub fn sort_processes(
+    processes: &mut [ProcessInfo],
+    sort_by: &ProcessSortBy,
+    ascending: bool,
+    total_memory: u64,
+) {
     match sort_by {
         ProcessSortBy::Cpu => {
             processes.sort_by(|a, b| {
-                let cmp = a.cpu.partial_cmp(&b.cpu).unwrap_or(std::cmp::Ordering::Equal);
-                if ascending { cmp } else { cmp.reverse() }
+                let cmp = a
+                    .cpu
+                    .partial_cmp(&b.cpu)
+                    .unwrap_or(std::cmp::Ordering::Equal);
+                if ascending {
+                    cmp
+                } else {
+                    cmp.reverse()
+                }
             });
-        },
+        }
         ProcessSortBy::Memory => {
             processes.sort_by(|a, b| {
                 let cmp = a.mem.cmp(&b.mem);
-                if ascending { cmp } else { cmp.reverse() }
+                if ascending {
+                    cmp
+                } else {
+                    cmp.reverse()
+                }
             });
-        },
+        }
         ProcessSortBy::Name => {
             processes.sort_by(|a, b| {
                 let cmp = a.name.cmp(&b.name);
-                if ascending { cmp } else { cmp.reverse() }
+                if ascending {
+                    cmp
+                } else {
+                    cmp.reverse()
+                }
             });
-        },
+        }
         ProcessSortBy::General => {
             processes.sort_by(|a, b| {
                 let a_score = a.cpu + (a.mem as f32 / total_memory as f32 * 100.0);
                 let b_score = b.cpu + (b.mem as f32 / total_memory as f32 * 100.0);
-                let cmp = a_score.partial_cmp(&b_score).unwrap_or(std::cmp::Ordering::Equal);
-                if ascending { cmp } else { cmp.reverse() }
+                let cmp = a_score
+                    .partial_cmp(&b_score)
+                    .unwrap_or(std::cmp::Ordering::Equal);
+                if ascending {
+                    cmp
+                } else {
+                    cmp.reverse()
+                }
             });
-        },
+        }
     }
 }
 
@@ -829,7 +923,8 @@ pub fn build_process_tree(
         pid_set.insert(p.pid.clone());
     }
 
-    let mut children_map: std::collections::HashMap<String, Vec<usize>> = std::collections::HashMap::new();
+    let mut children_map: std::collections::HashMap<String, Vec<usize>> =
+        std::collections::HashMap::new();
     let mut roots: Vec<usize> = Vec::new();
 
     for (idx, p) in processes.iter().enumerate() {
@@ -937,7 +1032,7 @@ mod tests {
         assert!(!monitor.curr_core_cpus.is_empty());
         assert!(monitor.get_total_memory() > 0);
     }
-    
+
     #[test]
     fn test_process_sorting() {
         let mut processes = vec![
@@ -970,11 +1065,21 @@ mod tests {
                 cgroup_unit: None,
             },
         ];
-        
-        sort_processes(&mut processes, &ProcessSortBy::Cpu, false, 8192 * 1024 * 1024);
+
+        sort_processes(
+            &mut processes,
+            &ProcessSortBy::Cpu,
+            false,
+            8192 * 1024 * 1024,
+        );
         assert_eq!(processes[0].name, "kthreadd");
-        
-        sort_processes(&mut processes, &ProcessSortBy::Memory, false, 8192 * 1024 * 1024);
+
+        sort_processes(
+            &mut processes,
+            &ProcessSortBy::Memory,
+            false,
+            8192 * 1024 * 1024,
+        );
         assert_eq!(processes[0].name, "kthreadd");
     }
 
@@ -1011,7 +1116,12 @@ mod tests {
             },
         ];
 
-        build_process_tree(&mut processes, &ProcessSortBy::Cpu, true, 8192 * 1024 * 1024);
+        build_process_tree(
+            &mut processes,
+            &ProcessSortBy::Cpu,
+            true,
+            8192 * 1024 * 1024,
+        );
         assert_eq!(processes.len(), 2);
         assert_eq!(processes[0].name, "systemd");
         assert_eq!(processes[0].tree_prefix, "");
@@ -1044,7 +1154,10 @@ mod tests {
         assert!(total >= used, "total inodes must be >= used inodes");
 
         let mount_opts = SystemMonitor::get_mount_options();
-        assert!(!mount_opts.is_empty(), "mount options map should not be empty");
+        assert!(
+            !mount_opts.is_empty(),
+            "mount options map should not be empty"
+        );
 
         let pid = Pid::from(std::process::id());
         let (_read_bytes, _write_bytes, rchar, _wchar) = SystemMonitor::get_process_io(pid);

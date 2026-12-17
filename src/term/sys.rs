@@ -1,3 +1,4 @@
+use crate::utils::LockExt;
 use std::io::{self, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -67,7 +68,7 @@ pub fn peek_resized_flag() -> bool {
 }
 
 pub fn enable_raw_mode() -> io::Result<()> {
-    let mut guard = ORIG_TERMIOS.lock().unwrap();
+    let mut guard = ORIG_TERMIOS.lock_safe();
     if guard.is_some() {
         return Ok(());
     }
@@ -90,9 +91,9 @@ pub fn enable_raw_mode() -> io::Result<()> {
     let mut raw = orig;
     unsafe {
         cfmakeraw(&mut raw);
-        // Preserve ONLCR off (raw), VMIN=1, VTIME=0 for responsive poll()+read()
-        raw.c_cc[6] = 1; // VMIN
-        raw.c_cc[5] = 0; // VTIME
+
+        raw.c_cc[6] = 1;
+        raw.c_cc[5] = 0;
     }
 
     if unsafe { tcsetattr(STDIN_FILENO, TCSANOW, &raw) } != 0 {
@@ -108,7 +109,7 @@ pub fn enable_raw_mode() -> io::Result<()> {
 }
 
 pub fn disable_raw_mode() -> io::Result<()> {
-    let mut guard = ORIG_TERMIOS.lock().unwrap();
+    let mut guard = ORIG_TERMIOS.lock_safe();
     if let Some(orig) = guard.take() {
         if unsafe { tcsetattr(STDIN_FILENO, TCSANOW, &orig) } != 0 {
             return Err(io::Error::last_os_error());
@@ -124,10 +125,7 @@ pub fn terminal_size() -> io::Result<(u16, u16)> {
     if ok && ws.ws_col > 0 && ws.ws_row > 0 {
         Ok((ws.ws_col, ws.ws_row))
     } else {
-        Err(io::Error::new(
-            io::ErrorKind::Other,
-            "Failed to query terminal window size",
-        ))
+        Err(io::Error::other("Failed to query terminal window size"))
     }
 }
 
@@ -142,7 +140,6 @@ pub fn leave_alternate_screen(w: &mut impl Write) -> io::Result<()> {
 }
 
 pub fn enable_mouse_capture(w: &mut impl Write) -> io::Result<()> {
-    // Normal tracking + SGR extended coordinates
     w.write_all(b"\x1b[?1000h\x1b[?1006h")?;
     w.flush()
 }

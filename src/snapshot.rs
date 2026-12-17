@@ -5,7 +5,8 @@ use std::path::Path;
 
 use crate::sys::unix_http::JsonValue;
 use crate::types::{
-    AppState, DynamicData, GlobalUsage, PressureStallInfo, ProcessInfo, PsiMetric, SystemTemperatures,
+    AppState, DynamicData, GlobalUsage, PressureStallInfo, ProcessInfo, PsiMetric,
+    SystemTemperatures,
 };
 use crate::utils::{current_timestamp, format_size, format_timestamp};
 
@@ -40,7 +41,12 @@ pub fn render_snapshot_json(system_info: &[(String, String)], data: &DynamicData
     out.push_str("  \"system_info\": {\n");
     for (i, (k, v)) in system_info.iter().enumerate() {
         let comma = if i + 1 < system_info.len() { "," } else { "" };
-        out.push_str(&format!("    {}: {}{}\n", json_escape(k), json_escape(v), comma));
+        out.push_str(&format!(
+            "    {}: {}{}\n",
+            json_escape(k),
+            json_escape(v),
+            comma
+        ));
     }
     out.push_str("  },\n");
 
@@ -310,9 +316,21 @@ impl FlightFrame {
         if let Some(arr) = val.get("procs").and_then(|v| v.as_array()) {
             for item in arr {
                 processes.push(ProcessInfo {
-                    pid: item.get("pid").and_then(|v| v.as_str()).unwrap_or("0").to_string(),
-                    name: item.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                    user: item.get("user").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    pid: item
+                        .get("pid")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("0")
+                        .to_string(),
+                    name: item
+                        .get("name")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    user: item
+                        .get("user")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
                     cpu: item.get("cpu").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32,
                     mem: item.get("mem").and_then(|v| v.as_u64()).unwrap_or(0),
                     disk_read: 0,
@@ -321,7 +339,10 @@ impl FlightFrame {
                     parent_pid: None,
                     tree_prefix: String::new(),
                     nice: 0,
-                    cgroup_unit: item.get("cg").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                    cgroup_unit: item
+                        .get("cg")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.to_string()),
                 });
             }
         }
@@ -340,8 +361,14 @@ impl FlightFrame {
             disk_write: get_u64("disk_write"),
             load_avg: (get_f64("l1"), get_f64("l5"), get_f64("l15")),
             uptime: get_u64("uptime"),
-            cpu_temp: val.get("cpu_temp").and_then(|v| v.as_f64()).map(|n| n as f32),
-            gpu_util: val.get("gpu_util").and_then(|v| v.as_u64()).map(|n| n as u32),
+            cpu_temp: val
+                .get("cpu_temp")
+                .and_then(|v| v.as_f64())
+                .map(|n| n as f32),
+            gpu_util: val
+                .get("gpu_util")
+                .and_then(|v| v.as_u64())
+                .map(|n| n as u32),
             psi_cpu: get_f64("psi_cpu") as f32,
             psi_mem: get_f64("psi_mem") as f32,
             psi_io: get_f64("psi_io") as f32,
@@ -375,7 +402,10 @@ pub fn load_flight_recording(path: &Path) -> Result<Vec<FlightFrame>, String> {
         }
     }
     if frames.is_empty() {
-        return Err(format!("No valid flight frames found in {}", path.display()));
+        return Err(format!(
+            "No valid flight frames found in {}",
+            path.display()
+        ));
     }
     Ok(frames)
 }
@@ -444,9 +474,18 @@ pub fn apply_replay_frame(state: &mut AppState, frames: &[FlightFrame], idx: usi
         },
         pressure: PressureStallInfo {
             available: true,
-            cpu: PsiMetric { some_avg10: current.psi_cpu, ..Default::default() },
-            memory: PsiMetric { some_avg10: current.psi_mem, ..Default::default() },
-            io: PsiMetric { some_avg10: current.psi_io, ..Default::default() },
+            cpu: PsiMetric {
+                some_avg10: current.psi_cpu,
+                ..Default::default()
+            },
+            memory: PsiMetric {
+                some_avg10: current.psi_mem,
+                ..Default::default()
+            },
+            io: PsiMetric {
+                some_avg10: current.psi_io,
+                ..Default::default()
+            },
         },
         ..Default::default()
     };
@@ -492,7 +531,10 @@ mod tests {
         let json_str = render_snapshot_json(&sys_info, &data);
         let parsed = JsonValue::parse(&json_str).expect("snapshot json must be valid JSON");
         assert_eq!(
-            parsed.get("system_info").and_then(|s| s.get("Hostname")).and_then(|v| v.as_str()),
+            parsed
+                .get("system_info")
+                .and_then(|s| s.get("Hostname"))
+                .and_then(|v| v.as_str()),
             Some("puls-box")
         );
         let md = render_snapshot_markdown(&sys_info, &data);
@@ -542,7 +584,11 @@ mod tests {
         let mut state = AppState::default();
         apply_replay_frame(&mut state, &loaded, 1);
         assert!((state.dynamic_data.global_usage.cpu - 66.6).abs() < 0.1);
-        assert!(state.replay_status.as_deref().unwrap().contains("REPLAY 2/2"));
+        assert!(state
+            .replay_status
+            .as_deref()
+            .unwrap()
+            .contains("REPLAY 2/2"));
 
         let _ = fs::remove_dir_all(&dir);
     }

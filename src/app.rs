@@ -1,0 +1,396 @@
+use super::*;
+use crate::utils::LockExt;
+
+pub(crate) fn check_and_load_lazy_data(state: &mut AppState) {
+    let needs_load = (state.active_tab == 7 && !state.user_sessions_loaded)
+        || (state.active_tab == 8 && !state.services_loaded)
+        || (state.active_tab == 9 && !state.logs_loaded)
+        || (state.active_tab == 10 && !state.config_loaded);
+
+    if !needs_load {
+        return;
+    }
+
+    let sys_mgr = system_service::SystemManager::new();
+
+    if state.active_tab == 7 && !state.user_sessions_loaded {
+        state.user_sessions = sys_mgr.get_logged_in_users();
+        state.user_sessions_loaded = true;
+    }
+
+    if state.active_tab == 8 && !state.services_loaded {
+        let svc_mgr = system_service::SystemManager::with_user_scope(state.user_services_mode);
+        state.services = svc_mgr.get_services();
+        state
+            .services_table_state
+            .select(if state.services.is_empty() {
+                None
+            } else {
+                Some(0)
+            });
+        state.timers = svc_mgr.get_systemd_timers();
+        state.timers_table_state.select(if state.timers.is_empty() {
+            None
+        } else {
+            Some(0)
+        });
+        state.boot_blame = svc_mgr.get_boot_blame();
+        state
+            .boot_blame_table_state
+            .select(if state.boot_blame.is_empty() {
+                None
+            } else {
+                Some(0)
+            });
+        state.services_loaded = true;
+        state.timers_loaded = true;
+    }
+
+    if state.active_tab == 9 && !state.logs_loaded {
+        state.boots = sys_mgr.get_boots();
+        if !state.boots.is_empty() {
+            state.current_boot_idx = 0;
+        }
+        state.boots_loaded = true;
+
+        let boot_id = state
+            .boots
+            .get(state.current_boot_idx)
+            .map(|b| b.id.as_str());
+        state.logs = sys_mgr.get_logs(1000, None, boot_id);
+        if !state.logs.is_empty() {
+            state.logs_table_state.select(Some(0));
+        }
+        state.logs_loaded = true;
+    }
+
+    if state.active_tab == 10 && !state.config_loaded {
+        state.config_items = sys_mgr.get_grub_config();
+        if !state.config_items.is_empty() {
+            state.config_table_state.select(Some(0));
+        }
+        state.sysctl_items = sys_mgr.get_sysctl_config();
+        if !state.sysctl_items.is_empty() {
+            state.sysctl_table_state.select(Some(0));
+        }
+        state.config_loaded = true;
+    }
+}
+
+pub(crate) fn ui_loop(
+    terminal: &mut Terminal<io::Stdout>,
+    app_state: Arc<Mutex<AppState>>,
+    data_collector: SharedDataCollector,
+    config: &AppConfig,
+    stop_signal: &Arc<(Mutex<(bool, bool)>, Condvar)>,
+) -> io::Result<()> {
+    let frame_duration = Duration::from_millis(config.ui_refresh_rate_ms());
+    let mut last_render = Instant::now();
+    let mut needs_redraw = true;
+    let (mut current_lang, mut last_active_tab) = {
+        let s = app_state.lock_safe();
+        (s.language, s.active_tab)
+    };
+    let mut translator = crate::language::Translator::new(current_lang);
+
+    loop {
+        let timeout = frame_duration.saturating_sub(last_render.elapsed());
+
+        if event::poll(timeout)? {
+            while event::poll(Duration::from_millis(0))? {
+                match event::read()? {
+                    Event::Key(key) => {
+                        let should_quit =
+                            handle_key_event(key, &app_state, &data_collector, config)?;
+                        if should_quit {
+                            return Ok(());
+                        }
+                        needs_redraw = true;
+                    }
+                    Event::Mouse(mouse) => {
+                        handle_mouse_event(mouse, &app_state, config)?;
+                        needs_redraw = true;
+                    }
+                    Event::Resize(_, _) => {
+                        needs_redraw = true;
+                    }
+                }
+            }
+        }
+
+        let now = Instant::now();
+        if needs_redraw || now.duration_since(last_render) >= frame_duration {
+            let mut wake_collector = false;
+            {
+                let mut state = app_state.lock_safe();
+                if state.active_tab != last_active_tab {
+                    last_active_tab = state.active_tab;
+                    wake_collector = true;
+                }
+                check_and_load_lazy_data(&mut state);
+                if state.language != current_lang {
+                    current_lang = state.language;
+                    translator = crate::language::Translator::new(current_lang);
+                }
+                terminal.draw(|f| render_ui(f, &mut state, config.safe_mode, &translator))?;
+            }
+            if wake_collector {
+                let (lock, cvar) = &**stop_signal;
+                if let Ok(mut flags) = lock.lock() {
+                    flags.1 = true;
+                    cvar.notify_all();
+                }
+            }
+            last_render = Instant::now();
+            needs_redraw = false;
+        }
+    }
+}
+
+pub(crate) fn wait_or_stop(
+    stop_signal: &(Mutex<(bool, bool)>, Condvar),
+    duration: Duration,
+) -> bool {
+    let (lock, cvar) = stop_signal;
+    let mut guard = lock.lock_safe();
+    if guard.0 {
+        return true;
+    }
+    if guard.1 {
+        guard.1 = false;
+        return false;
+    }
+    let (mut guard, _) = cvar
+        .wait_timeout(guard, duration)
+        .unwrap_or_else(|e| e.into_inner());
+    if guard.0 {
+        return true;
+    }
+    guard.1 = false;
+    false
+}
+
+pub(crate) fn run_headless_snapshot(
+    config: &AppConfig,
+    target: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut collector = DataCollector::new(config.clone());
+    let system_info = collector.get_system_info();
+    let first = collector.collect_data(
+        None,
+        false,
+        "",
+        &ProcessSortBy::Cpu,
+        false,
+        false,
+        types::GlobalUsage::default(),
+        0,
+    );
+    thread::sleep(Duration::from_millis(120));
+    let second = collector.collect_data(
+        None,
+        false,
+        "",
+        &ProcessSortBy::Cpu,
+        false,
+        false,
+        first.global_usage,
+        0,
+    );
+
+    let output = if target.ends_with(".md") {
+        snapshot::render_snapshot_markdown(&system_info, &second)
+    } else {
+        snapshot::render_snapshot_json(&system_info, &second)
+    };
+
+    if target.is_empty() {
+        print!("{}", output);
+    } else {
+        std::fs::write(target, output)?;
+        println!("Snapshot written to {}", target);
+    }
+    Ok(())
+}
+
+pub(crate) fn data_collection_loop(
+    app_state: Arc<Mutex<AppState>>,
+    data_collector: SharedDataCollector,
+    config: AppConfig,
+    stop_signal: Arc<(Mutex<(bool, bool)>, Condvar)>,
+) {
+    let mut prev_global_usage = types::GlobalUsage::default();
+
+    loop {
+        if stop_signal.0.lock_safe().0 {
+            break;
+        }
+
+        let is_paused = {
+            let state = app_state.lock_safe();
+            state.paused
+        };
+
+        if is_paused {
+            if wait_or_stop(&stop_signal, Duration::from_millis(100)) {
+                break;
+            }
+            continue;
+        }
+
+        let collection_start = Instant::now();
+
+        let (
+            selected_pid,
+            show_system_processes,
+            filter_text,
+            sort_by,
+            sort_ascending,
+            active_tab,
+            tree_mode,
+            current_refresh_ms,
+        ) = {
+            let state = app_state.lock_safe();
+            (
+                state.selected_pid,
+                state.show_system_processes,
+                state.filter_text.clone(),
+                state.sort_by.clone(),
+                state.sort_ascending,
+                state.active_tab,
+                state.process_tree_mode,
+                state.refresh_rate_ms,
+            )
+        };
+
+        let new_data = {
+            let mut collector = data_collector.lock_safe();
+            collector.collect_data(
+                selected_pid,
+                show_system_processes,
+                &filter_text,
+                &sort_by,
+                sort_ascending,
+                tree_mode,
+                prev_global_usage.clone(),
+                active_tab,
+            )
+        };
+
+        prev_global_usage = new_data.global_usage.clone();
+
+        if let Some(ref rec_path) = config.record_path {
+            if let Err(e) = snapshot::append_flight_frame(std::path::Path::new(rec_path), &new_data)
+            {
+                crate::puls_warn!("Flight recorder write error: {}", e);
+            }
+        }
+
+        {
+            let mut state = app_state.lock_safe();
+            state.dynamic_data = new_data;
+
+            if state.process_table_state.selected().is_none()
+                && !state.dynamic_data.processes.is_empty()
+            {
+                state.process_table_state.select(Some(0));
+            }
+            if state.container_table_state.selected().is_none()
+                && !state.dynamic_data.containers.is_empty()
+            {
+                state.container_table_state.select(Some(0));
+            }
+        }
+
+        let collection_end = Instant::now();
+        let collection_duration = collection_end.duration_since(collection_start);
+
+        if collection_duration > Duration::from_millis(current_refresh_ms / 2) {
+            crate::puls_warn!("Slow data collection: {:?}", collection_duration);
+        }
+
+        let remaining_time =
+            Duration::from_millis(current_refresh_ms.max(100)).saturating_sub(collection_duration);
+        let sleep_dur = remaining_time.max(Duration::from_millis(10));
+        if wait_or_stop(&stop_signal, sleep_dur) {
+            break;
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum AppError {
+    Io(io::Error),
+    Config(String),
+    #[allow(dead_code)]
+    Monitor(String),
+}
+
+impl std::fmt::Display for AppError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            AppError::Io(e) => write!(f, "IO Error: {}", e),
+            AppError::Config(e) => write!(f, "Configuration Error: {}", e),
+            AppError::Monitor(e) => write!(f, "Monitoring Error: {}", e),
+        }
+    }
+}
+
+impl std::error::Error for AppError {}
+
+impl From<io::Error> for AppError {
+    fn from(err: io::Error) -> Self {
+        AppError::Io(err)
+    }
+}
+
+pub(crate) fn check_system_requirements() -> Result<(), AppError> {
+    use std::io::IsTerminal;
+    if std::io::stdout().is_terminal() {
+        if let Ok((width, height)) = crate::term::terminal::size() {
+            if width < 80 || height < 24 {
+                crate::puls_warn!(
+                    "Warning: Terminal size {}x{} is smaller than recommended 80x24",
+                    width,
+                    height
+                );
+            }
+        }
+        return Ok(());
+    }
+
+    #[cfg(unix)]
+    {
+        use std::env;
+        use std::process::Command;
+
+        if let Ok(exe_path) = env::current_exe() {
+            let terminals = [
+                ("x-terminal-emulator", "-e"),
+                ("gnome-terminal", "--"),
+                ("konsole", "-e"),
+                ("xfce4-terminal", "-e"),
+                ("lxterminal", "-e"),
+                ("mate-terminal", "-e"),
+                ("kitty", "-e"),
+                ("alacritty", "-e"),
+                ("xterm", "-e"),
+            ];
+
+            for (term, arg) in terminals {
+                if Command::new(term).arg(arg).arg(&exe_path).spawn().is_ok() {
+                    std::process::exit(0);
+                }
+            }
+        }
+    }
+
+    Err(AppError::Config(
+        "PULS is a terminal application. Please run it inside a terminal emulator.".to_string(),
+    ))
+}
+
+pub(crate) fn init_logging(verbose: bool) -> Result<(), AppError> {
+    crate::error_logger::init(verbose);
+    Ok(())
+}

@@ -113,13 +113,17 @@ impl HwmonScanner {
                         continue;
                     };
 
-                    let raw_label = fs::read_to_string(hwmon_path.join(format!("temp{}_label", idx)))
-                        .map(|s| s.trim().to_string())
-                        .unwrap_or_else(|_| format!("{} temp{}", chip_name, idx));
+                    let raw_label =
+                        fs::read_to_string(hwmon_path.join(format!("temp{}_label", idx)))
+                            .map(|s| s.trim().to_string())
+                            .unwrap_or_else(|_| format!("{} temp{}", chip_name, idx));
 
                     let label = if !chip_name.is_empty()
                         && !raw_label.to_lowercase().contains(&chip_name.to_lowercase())
-                        && (chip_name == "nvme" || chip_name == "k10temp" || chip_name == "coretemp" || chip_name == "zenpower")
+                        && (chip_name == "nvme"
+                            || chip_name == "k10temp"
+                            || chip_name == "coretemp"
+                            || chip_name == "zenpower")
                     {
                         format!("{} {}", chip_name, raw_label)
                     } else {
@@ -422,7 +426,6 @@ fn smbios_memory_type(code: u8) -> Option<&'static str> {
     }
 }
 
-// SMBIOS DSP0134 Type 17 (Memory Device) binary table parser
 pub fn parse_smbios_memory_table(data: &[u8]) -> Option<DmiMemoryInfo> {
     let mut offset = 0usize;
     let mut info = DmiMemoryInfo::default();
@@ -469,8 +472,10 @@ pub fn parse_smbios_memory_table(data: &[u8]) -> Option<DmiMemoryInfo> {
                     };
 
                     if speed_val == 0 && struct_len >= 0x5C {
-                        let ext_cfg = u32::from_le_bytes([rec[0x58], rec[0x59], rec[0x5A], rec[0x5B]]);
-                        let ext_rated = u32::from_le_bytes([rec[0x54], rec[0x55], rec[0x56], rec[0x57]]);
+                        let ext_cfg =
+                            u32::from_le_bytes([rec[0x58], rec[0x59], rec[0x5A], rec[0x5B]]);
+                        let ext_rated =
+                            u32::from_le_bytes([rec[0x54], rec[0x55], rec[0x56], rec[0x57]]);
                         if ext_cfg > 0 {
                             speed_val = ext_cfg;
                         } else if ext_rated > 0 {
@@ -600,14 +605,20 @@ mod tests {
         fs::write(hw0.join("temp1_input"), "62000\n").unwrap();
         let mut sensors2 = Vec::new();
         scanner.scan_hwmon_dir(&dir, &mut sensors2);
-        let pkg = sensors2.iter().find(|s| s.label.contains("Package")).unwrap();
+        let pkg = sensors2
+            .iter()
+            .find(|s| s.label.contains("Package"))
+            .unwrap();
         assert_eq!(pkg.temp, 62.0);
         assert_eq!(pkg.max, Some(62.0));
 
         fs::write(hw0.join("temp1_input"), "48000\n").unwrap();
         let mut sensors3 = Vec::new();
         scanner.scan_hwmon_dir(&dir, &mut sensors3);
-        let pkg3 = sensors3.iter().find(|s| s.label.contains("Package")).unwrap();
+        let pkg3 = sensors3
+            .iter()
+            .find(|s| s.label.contains("Package"))
+            .unwrap();
         assert_eq!(pkg3.temp, 48.0);
         assert_eq!(pkg3.max, Some(62.0));
 
@@ -623,28 +634,25 @@ mod tests {
     fn test_parse_smbios_type17_memory_table() {
         let mut table = Vec::new();
 
-        // Empty Type 17 slot (size == 0) should be skipped
         let mut empty_slot = vec![0u8; 0x22];
         empty_slot[0] = 17;
         empty_slot[1] = 0x22;
         empty_slot[0x0E] = 0x09;
-        empty_slot[0x12] = 0x18; // DDR3 (must be ignored since slot is empty)
+        empty_slot[0x12] = 0x18;
         table.extend_from_slice(&empty_slot);
         table.extend_from_slice(&[0, 0]);
 
-        // Populated DDR5 DIMM slot running at 6000 MT/s
         let mut dimm = vec![0u8; 0x22];
         dimm[0] = 17;
         dimm[1] = 0x22;
         dimm[0x0C..0x0E].copy_from_slice(&16384u16.to_le_bytes());
-        dimm[0x0E] = 0x09; // DIMM
-        dimm[0x12] = 0x22; // DDR5
+        dimm[0x0E] = 0x09;
+        dimm[0x12] = 0x22;
         dimm[0x15..0x17].copy_from_slice(&4800u16.to_le_bytes());
         dimm[0x20..0x22].copy_from_slice(&6000u16.to_le_bytes());
         table.extend_from_slice(&dimm);
         table.extend_from_slice(b"DIMM_A1\0\0");
 
-        // End-of-table Type 127
         table.extend_from_slice(&[127, 4, 0, 0, 0, 0]);
 
         let info = parse_smbios_memory_table(&table).expect("SMBIOS parse failed");

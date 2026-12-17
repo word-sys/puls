@@ -1,5 +1,5 @@
-use crate::types::AppConfig;
 use crate::language::Language;
+use crate::types::AppConfig;
 
 #[derive(Debug, Clone)]
 pub struct Cli {
@@ -46,7 +46,10 @@ impl Cli {
             let arg = &args[i];
             match arg.as_str() {
                 "-h" | "--help" => {
-                    println!("puls v{} - A unified system monitoring and management tool for Linux", env!("CARGO_PKG_VERSION"));
+                    println!(
+                        "puls v{} - A unified system monitoring and management tool for Linux",
+                        env!("CARGO_PKG_VERSION")
+                    );
                     println!("\nUsage: puls [OPTIONS]");
                     println!("\nOptions:");
                     println!("  -s, --safe           Enable safe mode (read-only diagnostics, disable destructive system commands)");
@@ -62,7 +65,9 @@ impl Cli {
                     println!("  -v, --verbose        Enable verbose stderr error logging");
                     println!("  --telemetry          Show initialization telemetry");
                     println!("  --snapshot [PATH]    Capture single telemetry snapshot (stdout JSON, or .json/.md file) and exit");
-                    println!("  --record <FILE>      Record telemetry frames to a JSONL flight log");
+                    println!(
+                        "  --record <FILE>      Record telemetry frames to a JSONL flight log"
+                    );
                     println!("  --replay <FILE>      Replay a recorded JSONL flight log offline");
                     println!("  -h, --help           Print help information");
                     std::process::exit(0);
@@ -182,6 +187,7 @@ pub struct UserSettings {
     pub temp_unit_fahrenheit: Option<bool>,
     pub default_tab: Option<usize>,
     pub process_tree_view: Option<bool>,
+    pub transparent_background: Option<bool>,
 }
 
 pub fn load_user_settings() -> UserSettings {
@@ -194,7 +200,11 @@ pub fn parse_settings_from_path(path: &std::path::Path) -> UserSettings {
     if let Ok(content) = std::fs::read_to_string(path) {
         for line in content.lines() {
             let line = line.trim();
-            if line.is_empty() || line.starts_with('#') || line.starts_with(';') || line.starts_with('[') {
+            if line.is_empty()
+                || line.starts_with('#')
+                || line.starts_with(';')
+                || line.starts_with('[')
+            {
                 continue;
             }
             if let Some((key, val)) = line.split_once('=') {
@@ -215,7 +225,8 @@ pub fn parse_settings_from_path(path: &std::path::Path) -> UserSettings {
                         }
                     }
                     "temp_unit" | "temp_unit_fahrenheit" | "fahrenheit" => {
-                        settings.temp_unit_fahrenheit = Some(val == "true" || val == "1" || val == "f" || val == "fahrenheit");
+                        settings.temp_unit_fahrenheit =
+                            Some(val == "true" || val == "1" || val == "f" || val == "fahrenheit");
                     }
                     "default_tab" | "start_tab" => {
                         if let Ok(t) = val.parse::<usize>() {
@@ -224,6 +235,9 @@ pub fn parse_settings_from_path(path: &std::path::Path) -> UserSettings {
                     }
                     "tree_view" | "process_tree_view" => {
                         settings.process_tree_view = Some(val == "true" || val == "1");
+                    }
+                    "transparent" | "transparent_background" => {
+                        settings.transparent_background = Some(val == "true" || val == "1");
                     }
                     _ => {}
                 }
@@ -240,14 +254,15 @@ pub fn save_user_settings(
     temp_unit_fahrenheit: bool,
     default_tab: usize,
     process_tree_view: bool,
+    transparent_background: bool,
 ) -> Result<(), std::io::Error> {
     let dir = get_config_dir();
     std::fs::create_dir_all(&dir)?;
     let path = dir.join("config.ini");
     let lang_str = language.code();
     let content = format!(
-        "[puls]\nlanguage = {}\ntheme = {}\nrefresh_rate_ms = {}\ntemp_unit_fahrenheit = {}\ndefault_tab = {}\nprocess_tree_view = {}\n",
-        lang_str, theme, refresh_rate_ms, temp_unit_fahrenheit, default_tab, process_tree_view
+        "[puls]\nlanguage = {}\ntheme = {}\nrefresh_rate_ms = {}\ntemp_unit_fahrenheit = {}\ndefault_tab = {}\nprocess_tree_view = {}\ntransparent_background = {}\n",
+        lang_str, theme, refresh_rate_ms, temp_unit_fahrenheit, default_tab, process_tree_view, transparent_background
     );
     std::fs::write(&path, content)?;
     Ok(())
@@ -277,11 +292,12 @@ impl From<Cli> for AppConfig {
         let temp_unit_fahrenheit = saved.temp_unit_fahrenheit.unwrap_or(false);
         let default_tab = saved.default_tab.unwrap_or(0);
         let process_tree_view = saved.process_tree_view.unwrap_or(false);
-        
+        let transparent_background = saved.transparent_background.unwrap_or(false);
+
         Self {
             safe_mode: cli.safe,
-            refresh_rate_ms, 
-            history_length: cli.history.clamp(10, 300),     
+            refresh_rate_ms,
+            history_length: cli.history.clamp(10, 300),
             enable_docker: !cli.safe && !cli.no_docker,
             enable_gpu_monitoring: !cli.safe && !cli.no_gpu,
             enable_network_monitoring: !cli.safe && !cli.no_network,
@@ -291,6 +307,7 @@ impl From<Cli> for AppConfig {
             temp_unit_fahrenheit,
             default_tab,
             process_tree_view,
+            transparent_background,
             record_path: cli.record,
             replay_path: cli.replay,
         }
@@ -322,6 +339,7 @@ impl Default for AppConfig {
             temp_unit_fahrenheit: false,
             default_tab: 0,
             process_tree_view: false,
+            transparent_background: false,
             record_path: None,
             replay_path: None,
         }
@@ -337,7 +355,7 @@ mod tests {
         let temp_dir = std::env::temp_dir().join(format!("puls_test_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&temp_dir);
         let config_file = temp_dir.join("config.ini");
-        std::fs::write(&config_file, "[puls]\nlanguage = tr\ntheme = 2\nrefresh_rate_ms = 500\ntemp_unit_fahrenheit = true\ndefault_tab = 2\nprocess_tree_view = true\n").unwrap();
+        std::fs::write(&config_file, "[puls]\nlanguage = tr\ntheme = 2\nrefresh_rate_ms = 500\ntemp_unit_fahrenheit = true\ndefault_tab = 2\nprocess_tree_view = true\ntransparent_background = true\n").unwrap();
 
         let parsed = parse_settings_from_path(&config_file);
         assert_eq!(parsed.language, Some(Language::Turkish));
@@ -346,6 +364,7 @@ mod tests {
         assert_eq!(parsed.temp_unit_fahrenheit, Some(true));
         assert_eq!(parsed.default_tab, Some(2));
         assert_eq!(parsed.process_tree_view, Some(true));
+        assert_eq!(parsed.transparent_background, Some(true));
 
         let _ = std::fs::remove_dir_all(&temp_dir);
     }

@@ -1,0 +1,963 @@
+use super::*;
+
+pub(super) fn render_affinity_modal(
+    f: &mut Frame,
+    pid: crate::types::Pid,
+    name: &str,
+    mask: &[bool],
+    cursor: usize,
+    theme: &crate::ui::colors::ColorScheme,
+) {
+    let area = f.size();
+    let cols = 8usize;
+    let rows_needed = mask.len().div_ceil(cols);
+    let modal_h = (rows_needed as u16 + 6)
+        .min(area.height.saturating_sub(2))
+        .max(8);
+    let modal_w = 68u16.min(area.width.saturating_sub(2));
+    let popup = Rect {
+        x: area.width.saturating_sub(modal_w) / 2,
+        y: area.height.saturating_sub(modal_h) / 2,
+        width: modal_w,
+        height: modal_h,
+    };
+
+    f.render_widget(crate::term::widgets::Clear, popup);
+
+    let mut lines = vec![
+        Line::from(Span::styled(
+            format!(" Target: {} (PID {})", name, pid),
+            Style::default()
+                .fg(theme.primary)
+                .add_modifier(Modifier::BOLD),
+        )),
+        Line::from(""),
+    ];
+
+    for r in 0..rows_needed {
+        let mut spans = Vec::new();
+        spans.push(Span::raw(" "));
+        for c in 0..cols {
+            let idx = r * cols + c;
+            if idx >= mask.len() {
+                break;
+            }
+            let mark = if mask[idx] { "x" } else { " " };
+            let label = format!("[{}]C{:<2} ", mark, idx);
+            let style = if idx == cursor {
+                Style::default()
+                    .fg(theme.highlight)
+                    .add_modifier(Modifier::BOLD | Modifier::REVERSED)
+            } else if mask[idx] {
+                Style::default().fg(theme.success)
+            } else {
+                Style::default().fg(theme.text_secondary)
+            };
+            spans.push(Span::styled(label, style));
+        }
+        lines.push(Line::from(spans));
+    }
+
+    lines.push(Line::from(""));
+    lines.push(Line::from(Span::styled(
+        " [Arrows] Move  [Space] Toggle  [a] All/None  [Enter] Apply  [Esc] Cancel",
+        Style::default().fg(theme.text_secondary),
+    )));
+
+    let p = Paragraph::new(lines).block(
+        Block::default()
+            .title(" CPU Affinity Mask ")
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(Style::default().fg(theme.highlight)),
+    );
+    f.render_widget(p, popup);
+}
+
+pub(super) fn render_ioprio_modal(
+    f: &mut Frame,
+    pid: crate::types::Pid,
+    name: &str,
+    selected_idx: usize,
+    theme: &crate::ui::colors::ColorScheme,
+) {
+    let area = f.size();
+    let presets = crate::types::IO_PRIORITY_PRESETS;
+    let modal_h = (presets.len() as u16 + 6).min(area.height.saturating_sub(2));
+    let modal_w = 68u16.min(area.width.saturating_sub(2));
+    let popup = Rect {
+        x: area.width.saturating_sub(modal_w) / 2,
+        y: area.height.saturating_sub(modal_h) / 2,
+        width: modal_w,
+        height: modal_h,
+    };
+
+    f.render_widget(crate::term::widgets::Clear, popup);
+
+    let mut lines = vec![
+        Line::from(Span::styled(
+            format!(" Target: {} (PID {})", name, pid),
+            Style::default()
+                .fg(theme.primary)
+                .add_modifier(Modifier::BOLD),
+        )),
+        Line::from(""),
+    ];
+
+    for (i, preset) in presets.iter().enumerate() {
+        let style = if i == selected_idx {
+            Style::default()
+                .fg(theme.highlight)
+                .add_modifier(Modifier::BOLD | Modifier::REVERSED)
+        } else {
+            Style::default().fg(theme.text)
+        };
+        lines.push(Line::from(Span::styled(
+            format!(" {:<28} - {}", preset.label, preset.desc),
+            style,
+        )));
+    }
+
+    lines.push(Line::from(""));
+    lines.push(Line::from(Span::styled(
+        " [Up/Down] Select  [Enter] Apply  [Esc] Cancel",
+        Style::default().fg(theme.text_secondary),
+    )));
+
+    let p = Paragraph::new(lines).block(
+        Block::default()
+            .title(" I/O Scheduling Priority ")
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(Style::default().fg(theme.highlight)),
+    );
+    f.render_widget(p, popup);
+}
+
+pub(super) fn render_service_status_modal(
+    f: &mut Frame,
+    name: &str,
+    status: &str,
+    translator: &Translator,
+    theme: &crate::ui::colors::ColorScheme,
+) {
+    let area = f.size();
+    let popup_area = Rect {
+        x: area.width / 10,
+        y: area.height / 10,
+        width: area.width * 8 / 10,
+        height: area.height * 8 / 10,
+    };
+
+    f.render_widget(crate::term::widgets::Clear, popup_area);
+
+    let block = Block::default()
+        .title(translator.t("modal.status_title").replace("{}", name))
+        .borders(Borders::ALL)
+        .border_type(crate::term::widgets::BorderType::Rounded)
+        .border_style(Style::default().fg(theme.highlight));
+
+    let paragraph = Paragraph::new(status)
+        .block(block)
+        .style(Style::default().fg(theme.text))
+        .wrap(crate::term::widgets::Wrap { trim: false });
+
+    f.render_widget(paragraph, popup_area);
+}
+
+pub(super) fn render_kill_confirmation(
+    f: &mut Frame,
+    pid: crate::types::Pid,
+    translator: &Translator,
+    theme: &crate::ui::colors::ColorScheme,
+) {
+    let area = f.size();
+    let popup_area = Rect {
+        x: area.width / 4,
+        y: area.height / 2 - 2,
+        width: area.width / 2,
+        height: 5,
+    };
+
+    f.render_widget(crate::term::widgets::Clear, popup_area);
+
+    let block = Block::default()
+        .title(translator.t("modal.kill_title"))
+        .borders(Borders::ALL)
+        .border_type(crate::term::widgets::BorderType::Rounded)
+        .border_style(Style::default().fg(theme.warning));
+
+    let text = translator
+        .t("modal.kill_confirm")
+        .replace("{}", &pid.to_string())
+        .replace("\\n", "\n");
+    let paragraph = Paragraph::new(text)
+        .block(block)
+        .style(Style::default().fg(theme.text))
+        .alignment(Alignment::Center);
+
+    f.render_widget(paragraph, popup_area);
+}
+
+pub(super) fn render_signal_modal(
+    f: &mut Frame,
+    pid: crate::types::Pid,
+    name: &str,
+    selected_idx: usize,
+    translator: &Translator,
+    theme: &crate::ui::colors::ColorScheme,
+) {
+    let area = f.size();
+    let width = 66.min(area.width.saturating_sub(4));
+    let height = 14.min(area.height.saturating_sub(2));
+    let popup_area = Rect {
+        x: (area.width.saturating_sub(width)) / 2,
+        y: (area.height.saturating_sub(height)) / 2,
+        width,
+        height,
+    };
+
+    f.render_widget(crate::term::widgets::Clear, popup_area);
+
+    let signals = crate::types::POSIX_SIGNALS;
+    let mut lines = Vec::new();
+    let target_text = translator
+        .t("modal.signal_target")
+        .replace("{}", name)
+        .replacen("{}", &pid.to_string(), 1);
+    lines.push(Line::from(vec![Span::styled(
+        target_text,
+        Style::default()
+            .fg(theme.highlight)
+            .add_modifier(Modifier::BOLD),
+    )]));
+    lines.push(Line::from(vec![Span::styled(
+        translator.t("modal.signal_help"),
+        Style::default().fg(theme.text_secondary),
+    )]));
+    lines.push(Line::from(""));
+
+    for (i, sig) in signals.iter().enumerate() {
+        let is_selected = i == selected_idx;
+        let prefix = if is_selected { " >> " } else { "    " };
+        let style = if is_selected {
+            Style::default()
+                .fg(theme.highlight)
+                .bg(theme.border)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(theme.text)
+        };
+        let sig_desc = match sig.name {
+            "SIGTERM" => translator.t("sig.term"),
+            "SIGKILL" => translator.t("sig.kill"),
+            "SIGHUP" => translator.t("sig.hup"),
+            "SIGSTOP" => translator.t("sig.stop"),
+            "SIGCONT" => translator.t("sig.cont"),
+            "SIGINT" => translator.t("sig.int"),
+            _ => sig.desc.to_string(),
+        };
+        lines.push(Line::from(vec![
+            Span::styled(format!("{:<17} ", format!("{}{}", prefix, sig.name)), style),
+            Span::styled(
+                format!("- {}", sig_desc),
+                if is_selected {
+                    style
+                } else {
+                    Style::default().fg(theme.text_secondary)
+                },
+            ),
+        ]));
+    }
+
+    let block = Block::default()
+        .title(format!(
+            " [*] {}: {} ",
+            translator.t("modal.signal_title"),
+            pid
+        ))
+        .borders(Borders::ALL)
+        .border_type(crate::term::widgets::BorderType::Rounded)
+        .border_style(
+            Style::default()
+                .fg(theme.warning)
+                .add_modifier(Modifier::BOLD),
+        );
+
+    let paragraph = Paragraph::new(lines).block(block);
+    f.render_widget(paragraph, popup_area);
+}
+
+pub(super) fn render_service_action_confirmation(
+    f: &mut Frame,
+    action: &str,
+    name: &str,
+    translator: &Translator,
+    theme: &crate::ui::colors::ColorScheme,
+) {
+    let area = f.size();
+    let popup_area = Rect {
+        x: area.width / 4,
+        y: area.height / 2 - 2,
+        width: area.width / 2,
+        height: 5,
+    };
+
+    f.render_widget(crate::term::widgets::Clear, popup_area);
+
+    let action_key = match action.to_lowercase().as_str() {
+        "start" => "action.start",
+        "stop" => "action.stop",
+        "restart" => "action.restart",
+        "reload" => "action.reload",
+        "enable" => "action.enable",
+        "disable" => "action.disable",
+        _ => "",
+    };
+    let action_display = if !action_key.is_empty() {
+        translator.t(action_key)
+    } else {
+        action.to_string()
+    };
+
+    let title = translator
+        .t("modal.service_title")
+        .replace("{}", &action_display.to_uppercase());
+    let block = Block::default()
+        .title(title)
+        .borders(Borders::ALL)
+        .border_type(crate::term::widgets::BorderType::Rounded)
+        .border_style(Style::default().fg(theme.warning));
+
+    let text = translator
+        .t("modal.service_confirm")
+        .replace("{}", &action_display)
+        .replacen("{}", name, 1)
+        .replace("\\n", "\n");
+    let paragraph = Paragraph::new(text)
+        .block(block)
+        .style(Style::default().fg(theme.text))
+        .alignment(Alignment::Center);
+
+    f.render_widget(paragraph, popup_area);
+}
+
+pub(super) fn render_container_action_confirmation(
+    f: &mut Frame,
+    action: &str,
+    name: &str,
+    id: &str,
+    translator: &Translator,
+    theme: &crate::ui::colors::ColorScheme,
+) {
+    let area = f.size();
+    let popup_area = Rect {
+        x: area.width / 4,
+        y: area.height / 2 - 3,
+        width: area.width / 2,
+        height: 6,
+    };
+
+    f.render_widget(crate::term::widgets::Clear, popup_area);
+
+    let action_key = match action.to_lowercase().as_str() {
+        "start" => "action.start",
+        "stop" => "action.stop",
+        "restart" => "action.restart",
+        _ => "",
+    };
+    let action_display = if !action_key.is_empty() {
+        translator.t(action_key)
+    } else {
+        action.to_string()
+    };
+
+    let title = translator
+        .t("modal.container_title")
+        .replace("{}", &action_display.to_uppercase());
+    let block = Block::default()
+        .title(title)
+        .borders(Borders::ALL)
+        .border_type(crate::term::widgets::BorderType::Rounded)
+        .border_style(Style::default().fg(theme.warning));
+
+    let text = translator
+        .t("modal.container_confirm")
+        .replace("{}", &action_display.to_uppercase())
+        .replacen("{}", name, 1)
+        .replacen("{}", id, 1)
+        .replace("\\n", "\n");
+    let paragraph = Paragraph::new(text)
+        .block(block)
+        .style(Style::default().fg(theme.text))
+        .alignment(Alignment::Center);
+
+    f.render_widget(paragraph, popup_area);
+}
+
+pub(super) fn render_container_logs_modal(
+    f: &mut Frame,
+    name: &str,
+    id: &str,
+    logs: &[String],
+    scroll: usize,
+    translator: &Translator,
+    theme: &crate::ui::colors::ColorScheme,
+) {
+    let area = f.size();
+    let popup_area = Rect {
+        x: area.width / 10,
+        y: area.height / 10,
+        width: area.width * 8 / 10,
+        height: area.height * 8 / 10,
+    };
+
+    f.render_widget(crate::term::widgets::Clear, popup_area);
+
+    let title_text = format!(
+        " {} ",
+        translator
+            .t("modal.container_logs_title")
+            .replace("{}", name)
+            .replacen("{}", id, 1)
+    );
+    let block = Block::default()
+        .title(title_text)
+        .title(
+            crate::term::widgets::block::Title::from(" [↑/↓/PgUp/PgDn] Scroll ")
+                .alignment(Alignment::Right),
+        )
+        .borders(Borders::ALL)
+        .border_type(crate::term::widgets::BorderType::Rounded)
+        .border_style(Style::default().fg(theme.highlight));
+
+    let inner_area = block.inner(popup_area);
+    let visible_height = inner_area.height as usize;
+    let total_lines = logs.len();
+
+    let display_text = if logs.is_empty() {
+        translator.t("msg.no_logs")
+    } else {
+        let max_scroll = total_lines.saturating_sub(visible_height);
+        let effective_scroll = scroll.min(max_scroll);
+        let slice = &logs[effective_scroll..];
+        slice.join("\n")
+    };
+
+    let paragraph = Paragraph::new(display_text)
+        .block(block)
+        .style(Style::default().fg(theme.text))
+        .wrap(crate::term::widgets::Wrap { trim: false });
+
+    f.render_widget(paragraph, popup_area);
+}
+
+pub(super) fn render_settings_modal(
+    f: &mut Frame,
+    state: &AppState,
+    translator: &Translator,
+    theme: &crate::ui::colors::ColorScheme,
+) {
+    let area = f.size();
+    let width = 68.min(area.width.saturating_sub(4));
+    let height = 20.min(area.height.saturating_sub(2));
+    let popup_area = Rect {
+        x: (area.width.saturating_sub(width)) / 2,
+        y: (area.height.saturating_sub(height)) / 2,
+        width,
+        height,
+    };
+
+    f.render_widget(crate::term::widgets::Clear, popup_area);
+
+    let items = [
+        translator.t("settings.refresh_interval"),
+        translator.t("settings.temp_units"),
+        translator.t("settings.active_theme"),
+        translator.t("settings.default_tab"),
+        translator.t("settings.process_hierarchy"),
+        translator.t("settings.interface_language"),
+    ];
+
+    let mut lines = Vec::new();
+    lines.push(Line::from(vec![Span::styled(
+        translator.t("settings.auto_save"),
+        Style::default().fg(theme.text_secondary),
+    )]));
+    lines.push(Line::raw(""));
+
+    let refresh_options = [500, 1000, 2000, 5000];
+    let tab_keys = [
+        "tab.dashboard",
+        "tab.process",
+        "tab.cpu",
+        "tab.memory",
+        "tab.disks",
+        "tab.network",
+        "tab.gpu",
+        "tab.system",
+        "tab.services",
+        "tab.logs",
+        "tab.config",
+        "tab.containers",
+        "tab.sensors",
+    ];
+    let tab_num_prefixes = [
+        "1:", "2:", "3:", "4:", "5:", "6:", "7:", "8:", "9:", "0:", "-:", "=:", "+:",
+    ];
+
+    for (idx, item_name) in items.iter().enumerate() {
+        let is_selected = idx == state.settings_selected_idx;
+        let prefix = if is_selected { " >> " } else { "    " };
+
+        let val_str = match idx {
+            0 => {
+                let cur = state.refresh_rate_ms;
+                let formatted: Vec<String> = refresh_options
+                    .iter()
+                    .map(|&r| {
+                        if r == cur {
+                            format!("<{}ms>", r)
+                        } else {
+                            format!(" {}ms ", r)
+                        }
+                    })
+                    .collect();
+                formatted.join(" ")
+            }
+            1 => {
+                if state.temp_unit_fahrenheit {
+                    "[ Celsius (°C) ]   < Fahrenheit (°F) >".to_string()
+                } else {
+                    "< Celsius (°C) >   [ Fahrenheit (°F) ]".to_string()
+                }
+            }
+            2 => {
+                let name = crate::ui::colors::ThemeManager::theme_name(state.current_theme);
+                format!(
+                    "< {} > ({}/{})",
+                    name,
+                    (state.current_theme % crate::ui::colors::THEME_COUNT) + 1,
+                    crate::ui::colors::THEME_COUNT
+                )
+            }
+            3 => {
+                let prefix_str = tab_num_prefixes
+                    .get(state.default_tab)
+                    .copied()
+                    .unwrap_or("1:");
+                let key_str = tab_keys
+                    .get(state.default_tab)
+                    .copied()
+                    .unwrap_or("tab.dashboard");
+                let tab_name = format!("{}{}", prefix_str, translator.t(key_str));
+                format!("< {} >", tab_name)
+            }
+            4 => {
+                if state.process_tree_mode {
+                    format!(
+                        "< {} (t) >   [ {} ]",
+                        translator.t("settings.tree_hierarchy"),
+                        translator.t("settings.flat_list")
+                    )
+                } else {
+                    format!(
+                        "[ {} ]   < {} (t) >",
+                        translator.t("settings.tree_hierarchy"),
+                        translator.t("settings.flat_list")
+                    )
+                }
+            }
+            5 => {
+                let cur_name = state.language.name();
+                let cur_idx = match state.language {
+                    crate::language::Language::English => 1,
+                    crate::language::Language::Turkish => 2,
+                    crate::language::Language::French => 3,
+                    crate::language::Language::German => 4,
+                    crate::language::Language::Spanish => 5,
+                    crate::language::Language::Italian => 6,
+                    crate::language::Language::Russian => 7,
+                };
+                format!("< {} > ({}/7)", cur_name, cur_idx)
+            }
+            _ => String::new(),
+        };
+
+        let label_style = if is_selected {
+            Style::default()
+                .fg(theme.highlight)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(theme.text)
+        };
+
+        let val_style = if is_selected {
+            Style::default()
+                .fg(theme.accent)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(theme.text_secondary)
+        };
+
+        lines.push(Line::from(vec![
+            Span::styled(format!("{}{:<22}: ", prefix, item_name), label_style),
+            Span::styled(val_str, val_style),
+        ]));
+        lines.push(Line::raw(""));
+    }
+
+    lines.push(Line::from(vec![Span::styled(
+        translator.t("settings.help"),
+        Style::default()
+            .fg(theme.primary)
+            .add_modifier(Modifier::BOLD),
+    )]));
+
+    let block = Block::default()
+        .title(format!(" [*] {} ", translator.t("settings.title")))
+        .borders(Borders::ALL)
+        .border_type(crate::term::widgets::BorderType::Rounded)
+        .border_style(
+            Style::default()
+                .fg(theme.primary)
+                .add_modifier(Modifier::BOLD),
+        );
+
+    let paragraph = Paragraph::new(lines).block(block);
+    f.render_widget(paragraph, popup_area);
+}
+
+pub(super) fn render_config_confirmation_modal(
+    f: &mut Frame,
+    key: &str,
+    old_value: &str,
+    new_value: &str,
+    translator: &Translator,
+    theme: &crate::ui::colors::ColorScheme,
+) {
+    let area = f.size();
+
+    let popup_width = 80;
+    let popup_height = 14;
+    let popup_x = (area.width.saturating_sub(popup_width)) / 2;
+    let popup_y = (area.height.saturating_sub(popup_height)) / 2;
+
+    let popup_area = Rect {
+        x: popup_x,
+        y: popup_y,
+        width: popup_width,
+        height: popup_height,
+    };
+
+    f.render_widget(crate::term::widgets::Clear, popup_area);
+
+    let block = Block::default()
+        .title(translator.t("title.confirm_config_change"))
+        .borders(Borders::ALL)
+        .border_type(crate::term::widgets::BorderType::Rounded)
+        .border_style(
+            Style::default()
+                .fg(theme.warning)
+                .add_modifier(Modifier::BOLD),
+        );
+
+    let inner_area = block.inner(popup_area);
+    f.render_widget(block, popup_area);
+
+    let layout = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(2),
+            Constraint::Length(4),
+            Constraint::Min(2),
+        ])
+        .margin(1)
+        .split(inner_area);
+
+    let key_text = Paragraph::new(vec![Line::from(vec![
+        Span::styled(
+            format!("{}: ", translator.t("config.header_key")),
+            Style::default()
+                .fg(theme.accent)
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(key, Style::default().fg(theme.text)),
+    ])]);
+    f.render_widget(key_text, layout[0]);
+
+    let change_text = Paragraph::new(vec![
+        Line::from(Span::styled(
+            translator.t("modal.config_current"),
+            Style::default().fg(theme.text_secondary),
+        )),
+        Line::from(Span::styled(
+            format!("  {}", old_value),
+            Style::default().fg(theme.text),
+        )),
+        Line::from(""),
+        Line::from(Span::styled(
+            translator.t("modal.config_new"),
+            Style::default()
+                .fg(theme.success)
+                .add_modifier(Modifier::BOLD),
+        )),
+        Line::from(Span::styled(
+            format!("  {}", new_value),
+            Style::default().fg(theme.highlight),
+        )),
+    ]);
+    f.render_widget(change_text, layout[1]);
+
+    let prompt = Paragraph::new(vec![
+        Line::from(""),
+        Line::from(vec![
+            Span::styled(
+                translator.t("modal.config_confirm"),
+                Style::default()
+                    .fg(theme.success)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::raw("   "),
+            Span::styled(
+                translator.t("modal.config_cancel"),
+                Style::default()
+                    .fg(theme.error)
+                    .add_modifier(Modifier::BOLD),
+            ),
+        ]),
+    ])
+    .alignment(Alignment::Center);
+    f.render_widget(prompt, layout[2]);
+}
+
+pub(super) fn render_log_details_modal(
+    f: &mut Frame,
+    log: &crate::types::LogEntry,
+    translator: &Translator,
+    theme: &crate::ui::colors::ColorScheme,
+) {
+    let area = f.size();
+
+    let popup_area = Rect {
+        x: area.width / 10,
+        y: area.height / 10,
+        width: area.width * 8 / 10,
+        height: area.height * 8 / 10,
+    };
+
+    f.render_widget(crate::term::widgets::Clear, popup_area);
+
+    let level_color = match log.level.as_str() {
+        "ERROR" => theme.error,
+        "WARNING" => theme.warning,
+        "INFO" => theme.success,
+        "DEBUG" => theme.text_secondary,
+        _ => theme.text,
+    };
+
+    let level_str = format!("[{}]", log.level);
+
+    let mut lines = vec![
+        Line::from(vec![
+            Span::styled(
+                format!("{}: ", translator.t("header.timestamp")),
+                Style::default()
+                    .fg(theme.accent)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(&log.timestamp, Style::default().fg(theme.text)),
+        ]),
+        Line::from(vec![
+            Span::styled(
+                format!("{}: ", translator.t("header.level")),
+                Style::default()
+                    .fg(theme.accent)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(
+                &level_str,
+                Style::default()
+                    .fg(level_color)
+                    .add_modifier(Modifier::BOLD),
+            ),
+        ]),
+        Line::from(vec![
+            Span::styled(
+                format!("{}: ", translator.t("header.service")),
+                Style::default()
+                    .fg(theme.accent)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(&log.service, Style::default().fg(theme.text)),
+        ]),
+        Line::from(""),
+        Line::from(vec![Span::styled(
+            format!("{}:", translator.t("header.message")),
+            Style::default()
+                .fg(theme.accent)
+                .add_modifier(Modifier::BOLD),
+        )]),
+        Line::from(""),
+    ];
+
+    for msg_line in log.message.lines() {
+        lines.push(Line::from(Span::styled(
+            msg_line,
+            Style::default().fg(theme.text),
+        )));
+    }
+
+    lines.push(Line::from(""));
+    lines.push(Line::from(vec![Span::styled(
+        translator.t("modal.close_hint"),
+        Style::default().fg(theme.text_secondary),
+    )]));
+
+    let block = Block::default()
+        .title(format!(
+            " {}: {} ({}) ",
+            translator.t("modal.log_details_title"),
+            log.service,
+            translator.t("modal.close_hint")
+        ))
+        .borders(Borders::ALL)
+        .border_type(crate::term::widgets::BorderType::Rounded)
+        .border_style(Style::default().fg(theme.highlight));
+
+    let paragraph = Paragraph::new(lines)
+        .block(block)
+        .style(Style::default().fg(theme.text))
+        .wrap(crate::term::widgets::Wrap { trim: false });
+
+    f.render_widget(paragraph, popup_area);
+}
+
+pub(super) fn render_grub_update_modal(
+    f: &mut Frame,
+    state: &AppState,
+    translator: &Translator,
+    theme: &crate::ui::colors::ColorScheme,
+) {
+    let area = f.size();
+
+    let popup_area = Rect {
+        x: area.width / 10,
+        y: area.height / 10,
+        width: area.width * 8 / 10,
+        height: area.height * 8 / 10,
+    };
+
+    f.render_widget(crate::term::widgets::Clear, popup_area);
+
+    let mut lines = vec![
+        Line::from(vec![Span::styled(
+            translator.t("modal.grub_warning"),
+            Style::default()
+                .fg(theme.warning)
+                .add_modifier(Modifier::BOLD),
+        )]),
+        Line::from(""),
+        Line::from(vec![Span::raw(translator.t("modal.grub_desc1"))]),
+        Line::from(vec![Span::raw(translator.t("modal.grub_desc2"))]),
+        Line::from(""),
+        Line::from(vec![Span::styled(
+            translator.t("modal.grub_pending"),
+            Style::default()
+                .fg(theme.accent)
+                .add_modifier(Modifier::BOLD),
+        )]),
+        Line::from(""),
+    ];
+
+    let mut has_changes = false;
+    for item in state.config_items.iter().chain(state.sysctl_items.iter()) {
+        if item.value != item.original_value {
+            has_changes = true;
+            lines.push(Line::from(vec![
+                Span::styled(
+                    format!("  - {}: ", item.key),
+                    Style::default()
+                        .fg(theme.primary)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(
+                    format!("\"{}\"", item.original_value),
+                    Style::default().fg(theme.text_secondary),
+                ),
+                Span::styled(" -> ", Style::default().fg(theme.warning)),
+                Span::styled(
+                    format!("\"{}\"", item.value),
+                    Style::default()
+                        .fg(theme.success)
+                        .add_modifier(Modifier::BOLD),
+                ),
+            ]));
+        }
+    }
+
+    if !has_changes {
+        lines.push(Line::from(vec![Span::styled(
+            translator.t("modal.grub_no_changes"),
+            Style::default().fg(theme.text_secondary),
+        )]));
+    }
+
+    lines.push(Line::from(""));
+    lines.push(Line::from(vec![Span::raw(
+        "--------------------------------------------------------------------------------",
+    )]));
+    lines.push(Line::from(""));
+
+    if state.has_sudo {
+        lines.push(Line::from(vec![Span::styled(
+            translator.t("modal.grub_confirm_q"),
+            Style::default().fg(theme.text),
+        )]));
+        lines.push(Line::from(""));
+        lines.push(Line::from(vec![
+            Span::styled(
+                translator.t("modal.grub_yes"),
+                Style::default()
+                    .fg(theme.success)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::raw("   |   "),
+            Span::styled(
+                translator.t("modal.grub_cancel"),
+                Style::default()
+                    .fg(theme.error)
+                    .add_modifier(Modifier::BOLD),
+            ),
+        ]));
+    } else {
+        lines.push(Line::from(vec![Span::styled(
+            translator.t("modal.grub_root_required"),
+            Style::default()
+                .fg(theme.error)
+                .add_modifier(Modifier::BOLD),
+        )]));
+        lines.push(Line::from(""));
+        lines.push(Line::from(vec![Span::styled(
+            translator.t("modal.grub_close"),
+            Style::default().fg(theme.text_secondary),
+        )]));
+    }
+
+    let block = Block::default()
+        .title(format!(" {} ", translator.t("modal.grub_title")))
+        .borders(Borders::ALL)
+        .border_type(crate::term::widgets::BorderType::Rounded)
+        .border_style(
+            Style::default()
+                .fg(theme.warning)
+                .add_modifier(Modifier::BOLD),
+        );
+
+    let paragraph = Paragraph::new(lines)
+        .block(block)
+        .style(Style::default().fg(theme.text))
+        .wrap(crate::term::widgets::Wrap { trim: false });
+
+    f.render_widget(paragraph, popup_area);
+}

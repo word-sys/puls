@@ -17,7 +17,7 @@ pub struct Clear;
 impl Widget for Clear {
     fn render(self, area: Rect, buf: &mut Buffer) {
         buf.clear_area(area);
-        buf.set_style(area, Style::default().bg(crate::term::style::Color::Black));
+        buf.set_style(area, Style::default().bg(crate::term::style::Color::Reset));
     }
 }
 
@@ -402,8 +402,14 @@ impl Widget for Gauge<'_> {
             return;
         }
 
-        let bar_color = self.gauge_style.fg.unwrap_or(crate::term::style::Color::Cyan);
-        let unfilled_bg = self.gauge_style.bg.unwrap_or(crate::term::style::Color::Black);
+        let bar_color = self
+            .gauge_style
+            .fg
+            .unwrap_or(crate::term::style::Color::Cyan);
+        let unfilled_bg = self
+            .gauge_style
+            .bg
+            .unwrap_or(crate::term::style::Color::Reset);
         let track_style = Style::default()
             .fg(crate::term::style::Color::DarkGray)
             .bg(unfilled_bg);
@@ -451,17 +457,21 @@ impl Widget for Gauge<'_> {
         };
 
         if inner.height >= 2 {
-            // 2+ rows: dedicated high-contrast label row above a sleek 1-row progress bar
             let top_y = inner.y + (inner.height - 2) / 2;
             let bar_y = top_y + 1;
             let label_style = Style::default()
                 .fg(crate::term::style::Color::White)
                 .bg(unfilled_bg)
                 .add_modifier(Modifier::BOLD);
-            buf.set_stringn(label_x, top_y, &label_text, inner.width as usize, label_style);
+            buf.set_stringn(
+                label_x,
+                top_y,
+                &label_text,
+                inner.width as usize,
+                label_style,
+            );
             draw_bar_row(buf, bar_y);
         } else {
-            // 1-row compact gauge: draw bar + overlay high-contrast centered label
             let y = inner.y;
             draw_bar_row(buf, y);
 
@@ -795,16 +805,30 @@ impl<'a> Table<'a> {
         };
         let sym_w = str_width(sym_str) as u16;
         let num_cols = self.widths.len();
-        let total_spacing = self.column_spacing.saturating_mul(num_cols.saturating_sub(1) as u16);
-        let col_avail = inner.width.saturating_sub(sym_w).saturating_sub(total_spacing);
+        let total_spacing = self
+            .column_spacing
+            .saturating_mul(num_cols.saturating_sub(1) as u16);
+        let col_avail = inner
+            .width
+            .saturating_sub(sym_w)
+            .saturating_sub(total_spacing);
         let col_widths = solve_constraints(&self.widths, col_avail);
 
         let mut y = inner.y;
         if let Some(ref header) = self.header {
             if y < inner.bottom() {
-                render_table_row(buf, inner.x + sym_w, y, inner.right(), header, &col_widths, self.column_spacing, header.style);
+                render_table_row(
+                    buf,
+                    inner.x + sym_w,
+                    y,
+                    inner.right(),
+                    header,
+                    &col_widths,
+                    self.column_spacing,
+                    header.style,
+                );
                 y = y.saturating_add(1);
-                // Draw subtle horizontal column underline when bottom_margin >= 1 or space permits
+
                 let draw_divider = header.bottom_margin >= 1 || inner.height >= 6;
                 if draw_divider && y < inner.bottom() {
                     let div_style = Style::default().fg(crate::term::style::Color::DarkGray);
@@ -870,6 +894,7 @@ impl<'a> Table<'a> {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_table_row(
     buf: &mut Buffer,
     start_x: u16,
@@ -1019,13 +1044,7 @@ impl<'a> Chart<'a> {
     }
 }
 
-// Braille dot bitmask indexed by [row 0..4][col 0..2]
-const BRAILLE_DOTS: [[u8; 2]; 4] = [
-    [0x01, 0x08],
-    [0x02, 0x10],
-    [0x04, 0x20],
-    [0x40, 0x80],
-];
+const BRAILLE_DOTS: [[u8; 2]; 4] = [[0x01, 0x08], [0x02, 0x10], [0x04, 0x20], [0x40, 0x80]];
 
 impl Widget for Chart<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
@@ -1069,7 +1088,6 @@ impl Widget for Chart<'_> {
             self.x_axis.style
         };
 
-        // Draw Y-axis labels (right-aligned) & vertical rule with tick marks
         if has_y_axis {
             for y in inner.y..=plot_bottom {
                 buf.set_char(axis_x, y, '│', axis_style);
@@ -1088,7 +1106,7 @@ impl Widget for Chart<'_> {
                 buf.set_span(lx, ly, lbl, lw, axis_style);
                 buf.set_char(axis_x, ly, '┤', axis_style);
             }
-            // Add midpoint 50% tick when 0%..100% bounds have vertical room
+
             if n_labels == 2 && plot_h >= 5 && (self.y_axis.bounds[1] - 100.0).abs() < 0.1 {
                 let mid_y = inner.y + (plot_bottom - inner.y) / 2;
                 if mid_y > inner.y && mid_y < plot_bottom {
@@ -1191,7 +1209,6 @@ impl Widget for Chart<'_> {
             }
         }
 
-        // Compact legend badge in top-right corner when space allows
         if plot_w >= 14 && plot_h >= 2 {
             let mut ly = plot_y;
             for ds in &self.datasets {
@@ -1233,7 +1250,10 @@ mod tests {
         let top_row: String = buf.cells[0..20].iter().map(|c| c.symbol.as_str()).collect();
         assert!(top_row.contains("Title"));
         assert!(top_row.contains("Right"));
-        let mid_row: String = buf.cells[20..40].iter().map(|c| c.symbol.as_str()).collect();
+        let mid_row: String = buf.cells[20..40]
+            .iter()
+            .map(|c| c.symbol.as_str())
+            .collect();
         assert!(mid_row.contains("Hello PULS"));
     }
 
@@ -1271,18 +1291,25 @@ mod tests {
                 .labels(vec![Span::raw("0%"), Span::raw("100%")]),
         );
         chart.render(Rect::new(0, 2, 30, 6), &mut buf);
-        let has_braille = buf
-            .cells
-            .iter()
-            .any(|c| c.symbol.chars().next().is_some_and(|ch| ('\u{2800}'..='\u{28FF}').contains(&ch)));
-        assert!(has_braille, "Braille chart should emit Unicode Braille cells");
+        let has_braille = buf.cells.iter().any(|c| {
+            c.symbol
+                .chars()
+                .next()
+                .is_some_and(|ch| ('\u{2800}'..='\u{28FF}').contains(&ch))
+        });
+        assert!(
+            has_braille,
+            "Braille chart should emit Unicode Braille cells"
+        );
     }
 
     #[test]
     fn test_table_stateful_scroll_and_highlight() {
         let area = Rect::new(0, 0, 24, 4);
         let mut buf = Buffer::empty(area);
-        let rows: Vec<Row> = (0..10).map(|i| Row::new(vec![format!("row-{}", i)])).collect();
+        let rows: Vec<Row> = (0..10)
+            .map(|i| Row::new(vec![format!("row-{}", i)]))
+            .collect();
         let table = Table::new(rows, [Constraint::Min(10)])
             .header(Row::new(vec!["Name"]))
             .highlight_symbol(">> ")

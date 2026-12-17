@@ -1,19 +1,19 @@
-pub mod system_monitor;
-pub mod gpu_monitor;
 pub mod container_monitor;
+pub mod gpu_monitor;
 pub mod network_sockets;
-pub mod power_monitor;
 pub mod numa_monitor;
+pub mod power_monitor;
+pub mod system_monitor;
 
-pub use system_monitor::SystemMonitor;
-pub use gpu_monitor::GpuMonitor;
 pub use container_monitor::ContainerMonitor;
-pub use power_monitor::PowerMonitor;
+pub use gpu_monitor::GpuMonitor;
 pub use numa_monitor::NumaMonitor;
+pub use power_monitor::PowerMonitor;
+pub use system_monitor::SystemMonitor;
 
 use std::sync::{Arc, Mutex};
 
-use crate::types::{DynamicData, AppConfig, GlobalUsage};
+use crate::types::{AppConfig, DynamicData, GlobalUsage};
 use crate::utils::update_history;
 
 pub struct DataCollector {
@@ -36,7 +36,7 @@ impl DataCollector {
             config,
         }
     }
-    
+
     #[allow(clippy::too_many_arguments)]
     pub fn collect_data(
         &mut self,
@@ -50,9 +50,11 @@ impl DataCollector {
         active_tab: usize,
     ) -> DynamicData {
         self.system_monitor.refresh_core_metrics();
-        
+
         let processes = if active_tab == 0 || active_tab == 1 || active_tab == 7 {
-            let mut procs = self.system_monitor.update_processes(show_system_processes, filter);
+            let mut procs = self
+                .system_monitor
+                .update_processes(show_system_processes, filter);
             if tree_mode && active_tab == 1 {
                 crate::monitors::system_monitor::build_process_tree(
                     &mut procs,
@@ -78,17 +80,17 @@ impl DataCollector {
         } else {
             None
         };
-        
+
         let cores = if active_tab == 1 || active_tab == 2 {
             self.system_monitor.get_cores()
         } else {
             Vec::new()
         };
-        
+
         let (disks, total_disk_read, total_disk_write) = self
             .system_monitor
             .collect_disk_metrics(active_tab == 4 || active_tab == 0);
-        
+
         let networks = if self.config.enable_network_monitoring {
             self.system_monitor.get_networks()
         } else {
@@ -100,26 +102,27 @@ impl DataCollector {
         } else {
             Vec::new()
         };
-        
-        let (total_net_down, total_net_up) = self.system_monitor
-            .calculate_total_network_io(&networks);
 
-        let (containers, docker_error) = if self.config.enable_docker && (active_tab == 11 || active_tab == 0) {
-            if self.container_monitor.is_available() {
-                match self
-                    .container_monitor
-                    .get_containers(self.config.get_operation_timeout().as_millis() as u64)
-                {
-                    Ok(containers) => (containers, None),
-                    Err(e) => (Vec::new(), Some(e)),
+        let (total_net_down, total_net_up) =
+            self.system_monitor.calculate_total_network_io(&networks);
+
+        let (containers, docker_error) =
+            if self.config.enable_docker && (active_tab == 11 || active_tab == 0) {
+                if self.container_monitor.is_available() {
+                    match self
+                        .container_monitor
+                        .get_containers(self.config.get_operation_timeout().as_millis() as u64)
+                    {
+                        Ok(containers) => (containers, None),
+                        Err(e) => (Vec::new(), Some(e)),
+                    }
+                } else {
+                    (Vec::new(), self.container_monitor.init_error.clone())
                 }
             } else {
-                (Vec::new(), self.container_monitor.init_error.clone())
-            }
-        } else {
-            (Vec::new(), None)
-        };
-        
+                (Vec::new(), None)
+            };
+
         let gpus = if !self.config.enable_gpu_monitoring {
             Err("GPU monitoring disabled by configuration".to_string())
         } else if !self.gpu_monitor.is_available() {
@@ -127,17 +130,21 @@ impl DataCollector {
         } else {
             self.gpu_monitor.get_gpu_info()
         };
-        
+
         let gpu_util = match &gpus {
             Ok(gpu_list) => self.gpu_monitor.get_primary_gpu_utilization(gpu_list),
             Err(_) => None,
         };
-        
+
         if let Ok(ref gpu_list) = gpus {
-            self.gpu_monitor.update_gpu_history(gpu_list, self.config.history_length);
+            self.gpu_monitor
+                .update_gpu_history(gpu_list, self.config.history_length);
         }
-        
-        let (temperatures, sensors) = (self.system_monitor.get_temperatures(), self.system_monitor.get_sensors());
+
+        let (temperatures, sensors) = (
+            self.system_monitor.get_temperatures(),
+            self.system_monitor.get_sensors(),
+        );
 
         let networks = if active_tab == 5 || active_tab == 0 {
             networks
@@ -150,7 +157,7 @@ impl DataCollector {
         } else {
             Err("Not on GPU tab".to_string())
         };
-        
+
         let mut global_usage = self.system_monitor.get_global_usage(
             total_net_down,
             total_net_up,
@@ -158,20 +165,46 @@ impl DataCollector {
             total_disk_write,
             gpu_util,
         );
-        
-        update_history(&mut prev_global_usage.cpu_history, global_usage.cpu, self.config.history_length);
-        update_history(&mut prev_global_usage.mem_history, 
-            (global_usage.mem_used as f64 / global_usage.mem_total as f64 * 100.0) as f32, 
-            self.config.history_length);
-        update_history(&mut prev_global_usage.net_down_history, total_net_down, self.config.history_length);
-        update_history(&mut prev_global_usage.net_up_history, total_net_up, self.config.history_length);
-        update_history(&mut prev_global_usage.disk_read_history, total_disk_read, self.config.history_length);
-        update_history(&mut prev_global_usage.disk_write_history, total_disk_write, self.config.history_length);
-        
+
+        update_history(
+            &mut prev_global_usage.cpu_history,
+            global_usage.cpu,
+            self.config.history_length,
+        );
+        update_history(
+            &mut prev_global_usage.mem_history,
+            (global_usage.mem_used as f64 / global_usage.mem_total as f64 * 100.0) as f32,
+            self.config.history_length,
+        );
+        update_history(
+            &mut prev_global_usage.net_down_history,
+            total_net_down,
+            self.config.history_length,
+        );
+        update_history(
+            &mut prev_global_usage.net_up_history,
+            total_net_up,
+            self.config.history_length,
+        );
+        update_history(
+            &mut prev_global_usage.disk_read_history,
+            total_disk_read,
+            self.config.history_length,
+        );
+        update_history(
+            &mut prev_global_usage.disk_write_history,
+            total_disk_write,
+            self.config.history_length,
+        );
+
         if let Some(gpu_util_val) = gpu_util {
-            update_history(&mut prev_global_usage.gpu_history, gpu_util_val, self.config.history_length);
+            update_history(
+                &mut prev_global_usage.gpu_history,
+                gpu_util_val,
+                self.config.history_length,
+            );
         }
-        
+
         global_usage.cpu_history = prev_global_usage.cpu_history;
         global_usage.mem_history = prev_global_usage.mem_history;
         global_usage.net_down_history = prev_global_usage.net_down_history;
@@ -207,28 +240,45 @@ impl DataCollector {
             docker_error,
         }
     }
-    
+
     pub fn get_system_info(&self) -> Vec<(String, String)> {
         let mut info = self.system_monitor.get_system_info();
-        
+
         if self.config.safe_mode {
             info.push(("Mode".to_string(), "Safe Mode".to_string()));
         }
-        
+
         if let Some(ref bat) = self.power_monitor.get_battery_info() {
             if let Some(ref gov) = bat.cpu_governor {
                 let driver_str = bat.cpu_driver.as_deref().unwrap_or("unknown");
-                info.push(("CPU Governor".to_string(), format!("{} ({})", gov, driver_str)));
+                info.push((
+                    "CPU Governor".to_string(),
+                    format!("{} ({})", gov, driver_str),
+                ));
             }
-            let ac_str = if bat.ac_online { "Connected" } else { "Disconnected" };
-            info.push(("Power Source".to_string(), format!("Battery {} (AC: {})", bat.name, ac_str)));
+            let ac_str = if bat.ac_online {
+                "Connected"
+            } else {
+                "Disconnected"
+            };
+            info.push((
+                "Power Source".to_string(),
+                format!("Battery {} (AC: {})", bat.name, ac_str),
+            ));
         }
 
         let numa_nodes = self.numa_monitor.get_numa_nodes();
         if !numa_nodes.is_empty() {
-            info.push(("NUMA Nodes".to_string(), format!("{} Node(s)", numa_nodes.len())));
+            info.push((
+                "NUMA Nodes".to_string(),
+                format!("{} Node(s)", numa_nodes.len()),
+            ));
             for n in &numa_nodes {
-                let mem_str = format!("{} / {}", crate::utils::format_size(n.mem_used_bytes), crate::utils::format_size(n.mem_total_bytes));
+                let mem_str = format!(
+                    "{} / {}",
+                    crate::utils::format_size(n.mem_used_bytes),
+                    crate::utils::format_size(n.mem_total_bytes)
+                );
                 let cpus_summary = if n.cpu_list_str.is_empty() {
                     format!("{} cores", n.cpus.len())
                 } else {
@@ -244,7 +294,10 @@ impl DataCollector {
                 } else {
                     String::new()
                 };
-                info.push((format!("  └─ Node {}", n.id), format!("{} | RAM: {}{}", cpus_summary, mem_str, hit_str)));
+                info.push((
+                    format!("  └─ Node {}", n.id),
+                    format!("{} | RAM: {}{}", cpus_summary, mem_str, hit_str),
+                ));
             }
         }
 
@@ -258,11 +311,11 @@ impl DataCollector {
         if self.config.enable_network_monitoring {
             features.push("Network");
         }
-        
+
         if !features.is_empty() {
             info.push(("Features".to_string(), features.join(", ")));
         }
-        
+
         info
     }
 

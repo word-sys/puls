@@ -1,22 +1,33 @@
 use std::collections::VecDeque;
+use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+pub trait LockExt<T> {
+    fn lock_safe(&self) -> MutexGuard<'_, T>;
+}
+
+impl<T> LockExt<T> for Mutex<T> {
+    fn lock_safe(&self) -> MutexGuard<'_, T> {
+        self.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
 
 pub fn format_size(bytes: u64) -> String {
     const UNITS: &[&str] = &["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
     const THRESHOLD: f64 = 1024.0;
-    
+
     if bytes == 0 {
         return "0 B".to_string();
     }
-    
+
     let mut size = bytes as f64;
     let mut unit_index = 0;
-    
+
     while size >= THRESHOLD && unit_index < UNITS.len() - 1 {
         size /= THRESHOLD;
         unit_index += 1;
     }
-    
+
     if unit_index == 0 {
         format!("{} {}", bytes, UNITS[unit_index])
     } else {
@@ -27,19 +38,19 @@ pub fn format_size(bytes: u64) -> String {
 pub fn format_rate(bytes_per_sec: u64) -> String {
     const UNITS: &[&str] = &["B/s", "KB/s", "MB/s", "GB/s", "TB/s"];
     const THRESHOLD: f64 = 1000.0;
-    
+
     if bytes_per_sec == 0 {
         return "0 B/s".to_string();
     }
-    
+
     let mut rate = bytes_per_sec as f64;
     let mut unit_index = 0;
-    
+
     while rate >= THRESHOLD && unit_index < UNITS.len() - 1 {
         rate /= THRESHOLD;
         unit_index += 1;
     }
-    
+
     if unit_index == 0 {
         format!("{} {}", bytes_per_sec, UNITS[unit_index])
     } else {
@@ -52,7 +63,7 @@ pub fn format_duration(seconds: u64) -> String {
     let hours = (seconds % 86400) / 3600;
     let mins = (seconds % 3600) / 60;
     let secs = seconds % 60;
-    
+
     if days > 0 {
         format!("{}d {}h {}m", days, hours, mins)
     } else if hours > 0 {
@@ -105,7 +116,7 @@ pub fn current_timestamp() -> u64 {
 
 pub fn get_usage_color(percentage: f32) -> crate::term::style::Color {
     use crate::term::style::Color;
-    
+
     if percentage >= 90.0 {
         Color::Red
     } else if percentage >= 75.0 {
@@ -127,12 +138,25 @@ pub fn truncate_string(s: &str, max_len: usize) -> String {
 
 pub fn is_system_process(name: &str) -> bool {
     const SYSTEM_PROCESSES: &[&str] = &[
-        "kthreadd", "migration", "rcu_", "watchdog", "systemd",
-        "kernel", "kworker", "ksoftirqd", "init", "swapper",
-        "[", "dbus", "NetworkManager", "systemd-"
+        "kthreadd",
+        "migration",
+        "rcu_",
+        "watchdog",
+        "systemd",
+        "kernel",
+        "kworker",
+        "ksoftirqd",
+        "init",
+        "swapper",
+        "[",
+        "dbus",
+        "NetworkManager",
+        "systemd-",
     ];
-    
-    SYSTEM_PROCESSES.iter().any(|&sys_proc| name.starts_with(sys_proc))
+
+    SYSTEM_PROCESSES
+        .iter()
+        .any(|&sys_proc| name.starts_with(sys_proc))
 }
 
 pub fn update_history<T: Clone>(history: &mut VecDeque<T>, new_value: T, max_size: usize) {
@@ -146,18 +170,19 @@ pub fn calculate_rate(current: u64, previous: u64, elapsed_secs: f64) -> u64 {
     if elapsed_secs <= 0.0 {
         return 0;
     }
-    
+
     let diff = current.saturating_sub(previous);
     (diff as f64 / elapsed_secs) as u64
 }
 
-
-pub fn count_process_states(processes: &[crate::types::ProcessInfo]) -> (usize, usize, usize, usize) {
+pub fn count_process_states(
+    processes: &[crate::types::ProcessInfo],
+) -> (usize, usize, usize, usize) {
     let mut running = 0;
     let mut sleeping = 0;
     let mut zombie = 0;
     let mut other = 0;
-    
+
     for process in processes {
         match process.status.to_lowercase().as_str() {
             "running" | "r" => running += 1,
@@ -166,7 +191,7 @@ pub fn count_process_states(processes: &[crate::types::ProcessInfo]) -> (usize, 
             _ => other += 1,
         }
     }
-    
+
     (running, sleeping, zombie, other)
 }
 
@@ -175,7 +200,7 @@ pub fn format_uptime(seconds: u64) -> String {
     let hours = (seconds % 86400) / 3600;
     let minutes = (seconds % 3600) / 60;
     let secs = seconds % 60;
-    
+
     if days > 0 {
         format!("{}d {}h {}m {}s", days, hours, minutes, secs)
     } else if hours > 0 {
@@ -187,7 +212,12 @@ pub fn format_uptime(seconds: u64) -> String {
     }
 }
 
-pub fn get_cpu_efficiency_localized(cpu_percent: f32, load_avg: f64, cpu_cores: usize, translator: &crate::language::Translator) -> String {
+pub fn get_cpu_efficiency_localized(
+    cpu_percent: f32,
+    load_avg: f64,
+    cpu_cores: usize,
+    translator: &crate::language::Translator,
+) -> String {
     if cpu_percent < 5.0 && load_avg < 0.2 * cpu_cores as f64 {
         return translator.t("health.idle");
     }
@@ -203,7 +233,7 @@ pub fn get_cpu_efficiency_localized(cpu_percent: f32, load_avg: f64, cpu_cores: 
     } else {
         100.0
     };
-    
+
     let key = match efficiency {
         x if x >= 90.0 => "efficiency.optimal",
         x if x >= 70.0 => "efficiency.good",
@@ -213,37 +243,47 @@ pub fn get_cpu_efficiency_localized(cpu_percent: f32, load_avg: f64, cpu_cores: 
     translator.t(key)
 }
 
-pub fn estimate_memory_availability_localized(mem_used: u64, mem_total: u64, translator: &crate::language::Translator) -> (u64, String) {
+pub fn estimate_memory_availability_localized(
+    mem_used: u64,
+    mem_total: u64,
+    translator: &crate::language::Translator,
+) -> (u64, String) {
     let available = mem_total.saturating_sub(mem_used);
     let percent_free = if mem_total > 0 {
         (available as f64 / mem_total as f64) * 100.0
     } else {
         0.0
     };
-    
+
     let key = match percent_free {
         x if x >= 40.0 => "memory.comfortable",
         x if x >= 20.0 => "memory.moderate",
         x if x >= 10.0 => "memory.tight",
         _ => "memory.critical",
     };
-    
+
     (available, translator.t(key))
 }
 
-pub fn get_system_health_localized(load_avg: f64, cpu_cores: usize, mem_used: u64, mem_total: u64, translator: &crate::language::Translator) -> (String, String) {
+pub fn get_system_health_localized(
+    load_avg: f64,
+    cpu_cores: usize,
+    mem_used: u64,
+    mem_total: u64,
+    translator: &crate::language::Translator,
+) -> (String, String) {
     let load_per_core = if cpu_cores > 0 {
         load_avg / cpu_cores as f64
     } else {
         0.0
     };
-    
+
     let mem_percent = if mem_total > 0 {
         (mem_used as f64 / mem_total as f64) * 100.0
     } else {
         0.0
     };
-    
+
     let load_key = match load_per_core {
         x if x >= 2.0 => "health.critical",
         x if x >= 1.5 => "health.overload",
@@ -251,20 +291,20 @@ pub fn get_system_health_localized(load_avg: f64, cpu_cores: usize, mem_used: u6
         x if x >= 0.5 => "health.normal",
         _ => "health.idle",
     };
-    
+
     let mem_key = match mem_percent {
         x if x >= 90.0 => "health.critical",
         x if x >= 80.0 => "health.high",
         x if x >= 60.0 => "health.moderate",
         _ => "health.healthy",
     };
-    
+
     let status = format!("[{}/{}]", translator.t(load_key), translator.t(mem_key));
     (status, format!("{:.2}", load_per_core))
 }
 
-use std::os::raw::{c_int, c_long, c_char};
 use std::collections::HashMap;
+use std::os::raw::{c_char, c_int, c_long};
 
 #[repr(C)]
 #[derive(Clone, Copy)]

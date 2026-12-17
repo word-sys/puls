@@ -1,6 +1,6 @@
+use crate::term::widgets::TableState;
 use std::collections::VecDeque;
 use std::fmt;
-use crate::term::widgets::TableState;
 
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Pid(pub u32);
@@ -47,8 +47,8 @@ pub struct ContainerIoStats {
 pub struct ProcessInfo {
     pub pid: String,
     pub name: String,
-    pub cpu: f32,           
-    pub mem: u64,           
+    pub cpu: f32,
+    pub mem: u64,
     pub disk_read: u64,
     pub disk_write: u64,
     pub user: String,
@@ -68,12 +68,42 @@ pub struct IoPriorityPreset {
 }
 
 pub const IO_PRIORITY_PRESETS: &[IoPriorityPreset] = &[
-    IoPriorityPreset { class: 1, level: 0, label: "RT:0  Real-Time (Highest)", desc: "Immediate disk access (requires root)" },
-    IoPriorityPreset { class: 1, level: 4, label: "RT:4  Real-Time (Normal)",  desc: "High priority disk access (requires root)" },
-    IoPriorityPreset { class: 2, level: 0, label: "BE:0  Best-Effort (High)",  desc: "Highest standard I/O priority" },
-    IoPriorityPreset { class: 2, level: 4, label: "BE:4  Best-Effort (Default)", desc: "Standard Linux default I/O priority" },
-    IoPriorityPreset { class: 2, level: 7, label: "BE:7  Best-Effort (Low)",   desc: "Lowest standard I/O priority" },
-    IoPriorityPreset { class: 3, level: 0, label: "IDLE  Idle Class",          desc: "Only perform disk I/O when system is idle" },
+    IoPriorityPreset {
+        class: 1,
+        level: 0,
+        label: "RT:0  Real-Time (Highest)",
+        desc: "Immediate disk access (requires root)",
+    },
+    IoPriorityPreset {
+        class: 1,
+        level: 4,
+        label: "RT:4  Real-Time (Normal)",
+        desc: "High priority disk access (requires root)",
+    },
+    IoPriorityPreset {
+        class: 2,
+        level: 0,
+        label: "BE:0  Best-Effort (High)",
+        desc: "Highest standard I/O priority",
+    },
+    IoPriorityPreset {
+        class: 2,
+        level: 4,
+        label: "BE:4  Best-Effort (Default)",
+        desc: "Standard Linux default I/O priority",
+    },
+    IoPriorityPreset {
+        class: 2,
+        level: 7,
+        label: "BE:7  Best-Effort (Low)",
+        desc: "Lowest standard I/O priority",
+    },
+    IoPriorityPreset {
+        class: 3,
+        level: 0,
+        label: "IDLE  Idle Class",
+        desc: "Only perform disk I/O when system is idle",
+    },
 ];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -84,14 +114,46 @@ pub struct ProcessSignal {
 }
 
 pub const POSIX_SIGNALS: &[ProcessSignal] = &[
-    ProcessSignal { num: 15, name: "15) SIGTERM", desc: "Terminate gracefully" },
-    ProcessSignal { num: 9,  name: "9)  SIGKILL", desc: "Kill immediately (unblockable)" },
-    ProcessSignal { num: 1,  name: "1)  SIGHUP",  desc: "Hangup / reload configuration" },
-    ProcessSignal { num: 2,  name: "2)  SIGINT",  desc: "Terminal interrupt (Ctrl+C)" },
-    ProcessSignal { num: 19, name: "19) SIGSTOP", desc: "Pause / freeze execution" },
-    ProcessSignal { num: 18, name: "18) SIGCONT", desc: "Resume paused execution" },
-    ProcessSignal { num: 10, name: "10) SIGUSR1", desc: "User-defined signal 1" },
-    ProcessSignal { num: 12, name: "12) SIGUSR2", desc: "User-defined signal 2" },
+    ProcessSignal {
+        num: 15,
+        name: "15) SIGTERM",
+        desc: "Terminate gracefully",
+    },
+    ProcessSignal {
+        num: 9,
+        name: "9)  SIGKILL",
+        desc: "Kill immediately (unblockable)",
+    },
+    ProcessSignal {
+        num: 1,
+        name: "1)  SIGHUP",
+        desc: "Hangup / reload configuration",
+    },
+    ProcessSignal {
+        num: 2,
+        name: "2)  SIGINT",
+        desc: "Terminal interrupt (Ctrl+C)",
+    },
+    ProcessSignal {
+        num: 19,
+        name: "19) SIGSTOP",
+        desc: "Pause / freeze execution",
+    },
+    ProcessSignal {
+        num: 18,
+        name: "18) SIGCONT",
+        desc: "Resume paused execution",
+    },
+    ProcessSignal {
+        num: 10,
+        name: "10) SIGUSR1",
+        desc: "User-defined signal 1",
+    },
+    ProcessSignal {
+        num: 12,
+        name: "12) SIGUSR2",
+        desc: "User-defined signal 2",
+    },
 ];
 
 #[derive(Clone, Debug)]
@@ -113,18 +175,18 @@ pub struct ContainerInfo {
 pub struct GpuInfo {
     pub name: String,
     pub brand: String,
-    pub utilization: u32,         
-    pub memory_utilization: Option<u32>, 
+    pub utilization: u32,
+    pub memory_utilization: Option<u32>,
     pub memory_used: u64,
     pub memory_total: u64,
-    pub temperature: u32,         
-    pub memory_temperature: Option<u32>, 
-    pub vram_temp: Option<u32>,   
+    pub temperature: u32,
+    pub memory_temperature: Option<u32>,
+    pub vram_temp: Option<u32>,
     pub power_usage: u32,
-    pub graphics_clock: u32,     
-    pub memory_clock: u32,       
-    pub fan_speed: Option<u32>, 
-    pub fan_rpm: Option<u32>,    
+    pub graphics_clock: u32,
+    pub memory_clock: u32,
+    pub fan_speed: Option<u32>,
+    pub fan_rpm: Option<u32>,
     pub utilization_history: Vec<u32>,
     pub memory_history: Vec<u32>,
     pub pci_link_gen: Option<u32>,
@@ -344,13 +406,13 @@ impl Default for GlobalUsage {
 #[derive(Clone, Debug, Default)]
 pub struct SensorInfo {
     pub label: String,
-    pub sensor_type: String, 
+    pub sensor_type: String,
     pub value: f64,
-    pub unit: String,        
+    pub unit: String,
     pub temp: f32,
-    pub max: Option<f32>,    
+    pub max: Option<f32>,
     pub limit: Option<f32>,
-    pub critical: Option<f32>, 
+    pub critical: Option<f32>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -404,9 +466,7 @@ impl Default for DynamicData {
             containers: Vec::new(),
             gpus: Ok(Vec::new()),
             global_usage: GlobalUsage::default(),
-            temperatures: SystemTemperatures {
-                cpu_temp: None,
-            },
+            temperatures: SystemTemperatures { cpu_temp: None },
             sensors: Vec::new(),
             battery: None,
             reboot_required: false,
@@ -490,6 +550,7 @@ pub struct AppState {
     pub settings_selected_idx: usize,
     pub temp_unit_fahrenheit: bool,
     pub default_tab: usize,
+    pub transparent_background: bool,
     pub refresh_rate_ms: u64,
     pub replay_status: Option<String>,
     pub replay_frames: Vec<crate::snapshot::FlightFrame>,
@@ -597,10 +658,6 @@ pub enum ProcessSortBy {
     General,
 }
 
-
-
-
-
 #[derive(Clone, Debug)]
 pub struct AppConfig {
     pub safe_mode: bool,
@@ -615,6 +672,7 @@ pub struct AppConfig {
     pub temp_unit_fahrenheit: bool,
     pub default_tab: usize,
     pub process_tree_view: bool,
+    pub transparent_background: bool,
     pub record_path: Option<String>,
     pub replay_path: Option<String>,
 }

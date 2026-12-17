@@ -19,7 +19,7 @@ impl JsonValue {
         let chars: Vec<char> = input.chars().collect();
         let mut pos = 0;
         skip_ws(&chars, &mut pos);
-        let val = parse_value(&chars, &mut pos)?;
+        let val = parse_value(&chars, &mut pos, 0)?;
         skip_ws(&chars, &mut pos);
         Ok(val)
     }
@@ -80,15 +80,20 @@ fn skip_ws(chars: &[char], pos: &mut usize) {
     }
 }
 
-fn parse_value(chars: &[char], pos: &mut usize) -> Result<JsonValue, String> {
+const MAX_JSON_DEPTH: usize = 128;
+
+fn parse_value(chars: &[char], pos: &mut usize, depth: usize) -> Result<JsonValue, String> {
+    if depth > MAX_JSON_DEPTH {
+        return Err("JSON nesting too deep".to_string());
+    }
     skip_ws(chars, pos);
     if *pos >= chars.len() {
         return Err("Unexpected end of JSON input".to_string());
     }
 
     match chars[*pos] {
-        '{' => parse_object(chars, pos),
-        '[' => parse_array(chars, pos),
+        '{' => parse_object(chars, pos, depth),
+        '[' => parse_array(chars, pos, depth),
         '"' => parse_string(chars, pos).map(JsonValue::String),
         't' | 'f' => parse_bool(chars, pos),
         'n' => parse_null(chars, pos),
@@ -97,7 +102,7 @@ fn parse_value(chars: &[char], pos: &mut usize) -> Result<JsonValue, String> {
     }
 }
 
-fn parse_object(chars: &[char], pos: &mut usize) -> Result<JsonValue, String> {
+fn parse_object(chars: &[char], pos: &mut usize, depth: usize) -> Result<JsonValue, String> {
     *pos += 1;
     skip_ws(chars, pos);
     let mut map = HashMap::new();
@@ -118,7 +123,7 @@ fn parse_object(chars: &[char], pos: &mut usize) -> Result<JsonValue, String> {
             return Err(format!("Expected ':' after object key at pos {}", *pos));
         }
         *pos += 1;
-        let val = parse_value(chars, pos)?;
+        let val = parse_value(chars, pos, depth + 1)?;
         map.insert(key, val);
 
         skip_ws(chars, pos);
@@ -131,12 +136,17 @@ fn parse_object(chars: &[char], pos: &mut usize) -> Result<JsonValue, String> {
                 *pos += 1;
                 return Ok(JsonValue::Object(map));
             }
-            c => return Err(format!("Expected ',' or '}}' in object, got '{}' at pos {}", c, *pos)),
+            c => {
+                return Err(format!(
+                    "Expected ',' or '}}' in object, got '{}' at pos {}",
+                    c, *pos
+                ))
+            }
         }
     }
 }
 
-fn parse_array(chars: &[char], pos: &mut usize) -> Result<JsonValue, String> {
+fn parse_array(chars: &[char], pos: &mut usize, depth: usize) -> Result<JsonValue, String> {
     *pos += 1;
     skip_ws(chars, pos);
     let mut arr = Vec::new();
@@ -147,7 +157,7 @@ fn parse_array(chars: &[char], pos: &mut usize) -> Result<JsonValue, String> {
     }
 
     loop {
-        let val = parse_value(chars, pos)?;
+        let val = parse_value(chars, pos, depth + 1)?;
         arr.push(val);
         skip_ws(chars, pos);
         if *pos >= chars.len() {
@@ -159,7 +169,12 @@ fn parse_array(chars: &[char], pos: &mut usize) -> Result<JsonValue, String> {
                 *pos += 1;
                 return Ok(JsonValue::Array(arr));
             }
-            c => return Err(format!("Expected ',' or ']' in array, got '{}' at pos {}", c, *pos)),
+            c => {
+                return Err(format!(
+                    "Expected ',' or ']' in array, got '{}' at pos {}",
+                    c, *pos
+                ))
+            }
         }
     }
 }
@@ -236,7 +251,9 @@ fn parse_number(chars: &[char], pos: &mut usize) -> Result<JsonValue, String> {
     if chars[*pos] == '-' {
         *pos += 1;
     }
-    while *pos < chars.len() && (chars[*pos].is_ascii_digit() || matches!(chars[*pos], '.' | 'e' | 'E' | '+' | '-')) {
+    while *pos < chars.len()
+        && (chars[*pos].is_ascii_digit() || matches!(chars[*pos], '.' | 'e' | 'E' | '+' | '-'))
+    {
         *pos += 1;
     }
     let num_str: String = chars[start..*pos].iter().collect();
@@ -387,12 +404,15 @@ fn has_complete_http_response(raw: &[u8]) -> bool {
 }
 
 pub fn parse_http_response(raw: &[u8]) -> Result<HttpResponse, String> {
-    let hdr_end = find_header_end(raw).ok_or_else(|| "Malformed HTTP response (missing header delimiter)".to_string())?;
+    let hdr_end = find_header_end(raw)
+        .ok_or_else(|| "Malformed HTTP response (missing header delimiter)".to_string())?;
     let header_text = String::from_utf8_lossy(&raw[..hdr_end]);
     let raw_body = &raw[hdr_end + 4..];
 
     let mut lines = header_text.lines();
-    let status_line = lines.next().ok_or_else(|| "Empty HTTP status line".to_string())?;
+    let status_line = lines
+        .next()
+        .ok_or_else(|| "Empty HTTP status line".to_string())?;
     let mut status_parts = status_line.split_whitespace();
     let _http_ver = status_parts.next();
     let status_code = status_parts
@@ -416,16 +436,16 @@ pub fn parse_http_response(raw: &[u8]) -> Result<HttpResponse, String> {
         Vec::new()
     } else if is_chunked {
         decode_chunked_body(raw_body)?
-    } else if let Some(len) = headers.get("content-length").and_then(|v| v.parse::<usize>().ok()) {
+    } else if let Some(len) = headers
+        .get("content-length")
+        .and_then(|v| v.parse::<usize>().ok())
+    {
         raw_body[..len.min(raw_body.len())].to_vec()
     } else {
         raw_body.to_vec()
     };
 
-    Ok(HttpResponse {
-        status_code,
-        body,
-    })
+    Ok(HttpResponse { status_code, body })
 }
 
 pub fn decode_chunked_body(mut input: &[u8]) -> Result<Vec<u8>, String> {
@@ -456,17 +476,13 @@ pub fn decode_chunked_body(mut input: &[u8]) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-// Docker non-TTY log streams use 8-byte frame headers: [stream_type, 0, 0, 0, len_b3, len_b2, len_b1, len_b0]
 pub fn decode_docker_log_payload(raw: &[u8]) -> Vec<String> {
     if raw.is_empty() {
         return Vec::new();
     }
 
-    let looks_multiplexed = raw.len() >= 8
-        && matches!(raw[0], 0..=2)
-        && raw[1] == 0
-        && raw[2] == 0
-        && raw[3] == 0;
+    let looks_multiplexed =
+        raw.len() >= 8 && matches!(raw[0], 0..=2) && raw[1] == 0 && raw[2] == 0 && raw[3] == 0;
 
     if looks_multiplexed {
         let mut lines = Vec::new();
@@ -516,7 +532,10 @@ mod tests {
         }"#;
 
         let val = JsonValue::parse(sample).expect("JSON parse failed");
-        assert_eq!(val.get("Id").and_then(|v| v.as_str()), Some("a1b2c3d4e5f60000"));
+        assert_eq!(
+            val.get("Id").and_then(|v| v.as_str()),
+            Some("a1b2c3d4e5f60000")
+        );
         assert_eq!(
             val.get("Names")
                 .and_then(|v| v.as_array())
@@ -566,7 +585,8 @@ mod tests {
 
     #[test]
     fn test_unix_http_client_roundtrip() {
-        let sock_path = std::env::temp_dir().join(format!("puls_unix_http_test_{}.sock", std::process::id()));
+        let sock_path =
+            std::env::temp_dir().join(format!("puls_unix_http_test_{}.sock", std::process::id()));
         let _ = std::fs::remove_file(&sock_path);
 
         let listener = UnixListener::bind(&sock_path).expect("bind unix socket failed");
@@ -580,7 +600,9 @@ mod tests {
         });
 
         let client = UnixHttpClient::new(&sock_path);
-        let resp = client.get("/_ping", Duration::from_millis(1000)).expect("unix get failed");
+        let resp = client
+            .get("/_ping", Duration::from_millis(1000))
+            .expect("unix get failed");
         assert_eq!(resp.status_code, 200);
         let json = resp.json().expect("json failed");
         assert_eq!(json.get("status").and_then(|v| v.as_str()), Some("OK"));

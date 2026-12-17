@@ -1,3 +1,4 @@
+use crate::utils::LockExt;
 use std::collections::VecDeque;
 use std::io;
 use std::sync::Mutex;
@@ -81,7 +82,7 @@ pub fn poll(timeout: Duration) -> io::Result<bool> {
     if sys::peek_resized_flag() {
         return Ok(true);
     }
-    if !INPUT_BUF.lock().unwrap().is_empty() {
+    if !INPUT_BUF.lock_safe().is_empty() {
         return Ok(true);
     }
     let ms = timeout.as_millis().min(i32::MAX as u128) as i32;
@@ -97,7 +98,7 @@ pub fn read() -> io::Result<Event> {
         }
 
         {
-            let buf = INPUT_BUF.lock().unwrap();
+            let buf = INPUT_BUF.lock_safe();
             if buf.is_empty() {
                 drop(buf);
                 let mut raw = [0u8; 64];
@@ -109,27 +110,26 @@ pub fn read() -> io::Result<Event> {
                     }
                     continue;
                 }
-                let mut buf = INPUT_BUF.lock().unwrap();
+                let mut buf = INPUT_BUF.lock_safe();
                 buf.extend(&raw[..n]);
             }
         }
 
-        // If the buffer currently contains only a lone ESC byte, wait briefly for a possible sequence continuation
         let need_esc_probe = {
-            let buf = INPUT_BUF.lock().unwrap();
+            let buf = INPUT_BUF.lock_safe();
             buf.len() == 1 && buf[0] == 0x1b
         };
         if need_esc_probe && sys::poll_stdin(12)? {
             let mut raw = [0u8; 64];
             let n = sys::read_stdin_bytes(&mut raw)?;
             if n > 0 {
-                let mut buf = INPUT_BUF.lock().unwrap();
+                let mut buf = INPUT_BUF.lock_safe();
                 buf.extend(&raw[..n]);
             }
         }
 
         let parsed = {
-            let mut buf = INPUT_BUF.lock().unwrap();
+            let mut buf = INPUT_BUF.lock_safe();
             let slice: Vec<u8> = buf.iter().copied().collect();
             let (ev, consumed) = parse_next_event(&slice);
             for _ in 0..consumed.min(buf.len()) {
@@ -151,15 +151,39 @@ pub fn parse_next_event(bytes: &[u8]) -> (Option<Event>, usize) {
 
     match bytes[0] {
         0x1b => parse_escape_sequence(bytes),
-        b'\r' | b'\n' => (Some(Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE))), 1),
-        b'\t' => (Some(Event::Key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE))), 1),
-        0x7f | 0x08 => (Some(Event::Key(KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE))), 1),
+        b'\r' | b'\n' => (
+            Some(Event::Key(KeyEvent::new(
+                KeyCode::Enter,
+                KeyModifiers::NONE,
+            ))),
+            1,
+        ),
+        b'\t' => (
+            Some(Event::Key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE))),
+            1,
+        ),
+        0x7f | 0x08 => (
+            Some(Event::Key(KeyEvent::new(
+                KeyCode::Backspace,
+                KeyModifiers::NONE,
+            ))),
+            1,
+        ),
         b @ 0x01..=0x1a => {
             let ch = (b - 1 + b'a') as char;
-            (Some(Event::Key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::CONTROL))), 1)
+            (
+                Some(Event::Key(KeyEvent::new(
+                    KeyCode::Char(ch),
+                    KeyModifiers::CONTROL,
+                ))),
+                1,
+            )
         }
         b if b < 0x80 => (
-            Some(Event::Key(KeyEvent::new(KeyCode::Char(b as char), KeyModifiers::NONE))),
+            Some(Event::Key(KeyEvent::new(
+                KeyCode::Char(b as char),
+                KeyModifiers::NONE,
+            ))),
             1,
         ),
         _ => parse_utf8_char(bytes),
@@ -183,7 +207,10 @@ fn parse_utf8_char(bytes: &[u8]) -> (Option<Event>, usize) {
     if let Ok(s) = std::str::from_utf8(&bytes[..len]) {
         if let Some(ch) = s.chars().next() {
             return (
-                Some(Event::Key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE))),
+                Some(Event::Key(KeyEvent::new(
+                    KeyCode::Char(ch),
+                    KeyModifiers::NONE,
+                ))),
                 len,
             );
         }
@@ -193,23 +220,35 @@ fn parse_utf8_char(bytes: &[u8]) -> (Option<Event>, usize) {
 
 fn parse_escape_sequence(bytes: &[u8]) -> (Option<Event>, usize) {
     if bytes.len() == 1 {
-        return (Some(Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))), 1);
+        return (
+            Some(Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))),
+            1,
+        );
     }
 
     match bytes[1] {
         b'[' => parse_csi(bytes),
         b'O' => parse_ss3(bytes),
-        b if b >= 0x20 && b < 0x7f => (
-            Some(Event::Key(KeyEvent::new(KeyCode::Char(b as char), KeyModifiers::ALT))),
+        b if (0x20..0x7f).contains(&b) => (
+            Some(Event::Key(KeyEvent::new(
+                KeyCode::Char(b as char),
+                KeyModifiers::ALT,
+            ))),
             2,
         ),
-        _ => (Some(Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))), 1),
+        _ => (
+            Some(Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))),
+            1,
+        ),
     }
 }
 
 fn parse_ss3(bytes: &[u8]) -> (Option<Event>, usize) {
     if bytes.len() < 3 {
-        return (Some(Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))), 1);
+        return (
+            Some(Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))),
+            1,
+        );
     }
     let code = match bytes[2] {
         b'P' => KeyCode::F(1),
@@ -229,15 +268,16 @@ fn parse_ss3(bytes: &[u8]) -> (Option<Event>, usize) {
 
 fn parse_csi(bytes: &[u8]) -> (Option<Event>, usize) {
     if bytes.len() < 3 {
-        return (Some(Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))), 1);
+        return (
+            Some(Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))),
+            1,
+        );
     }
 
-    // SGR extended mouse: ESC [ < Cb ; Cx ; Cy (M|m)
     if bytes[2] == b'<' {
         return parse_sgr_mouse(bytes);
     }
 
-    // Legacy X10 mouse: ESC [ M Cb Cx Cy
     if bytes[2] == b'M' && bytes.len() >= 6 {
         let cb = bytes[3].saturating_sub(32);
         let cx = bytes[4].saturating_sub(33) as u16;
@@ -248,10 +288,18 @@ fn parse_csi(bytes: &[u8]) -> (Option<Event>, usize) {
             65 => Some(MouseEventKind::ScrollDown),
             _ => None,
         };
-        return (kind.map(|k| Event::Mouse(MouseEvent { kind: k, column: cx, row: cy })), 6);
+        return (
+            kind.map(|k| {
+                Event::Mouse(MouseEvent {
+                    kind: k,
+                    column: cx,
+                    row: cy,
+                })
+            }),
+            6,
+        );
     }
 
-    // Scan to final CSI byte (0x40..=0x7E)
     let mut end = 2;
     while end < bytes.len() && !(0x40..=0x7E).contains(&bytes[end]) {
         end += 1;
@@ -299,7 +347,10 @@ fn parse_csi(bytes: &[u8]) -> (Option<Event>, usize) {
         _ => None,
     };
 
-    (code.map(|c| Event::Key(KeyEvent::new(c, modifiers))), consumed)
+    (
+        code.map(|c| Event::Key(KeyEvent::new(c, modifiers))),
+        consumed,
+    )
 }
 
 fn decode_csi_modifier(mod_num: Option<u16>) -> KeyModifiers {
@@ -357,35 +408,74 @@ mod tests {
     fn test_parse_keyboard_and_ctrl_sequences() {
         assert_eq!(
             parse_next_event(b"q"),
-            (Some(Event::Key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE))), 1)
+            (
+                Some(Event::Key(KeyEvent::new(
+                    KeyCode::Char('q'),
+                    KeyModifiers::NONE
+                ))),
+                1
+            )
         );
         assert_eq!(
             parse_next_event(b"\x03"),
-            (Some(Event::Key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL))), 1)
+            (
+                Some(Event::Key(KeyEvent::new(
+                    KeyCode::Char('c'),
+                    KeyModifiers::CONTROL
+                ))),
+                1
+            )
         );
         assert_eq!(
             parse_next_event(b"\x1b[A"),
-            (Some(Event::Key(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE))), 3)
+            (
+                Some(Event::Key(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE))),
+                3
+            )
         );
         assert_eq!(
             parse_next_event(b"\x1b[Z"),
-            (Some(Event::Key(KeyEvent::new(KeyCode::BackTab, KeyModifiers::NONE))), 3)
+            (
+                Some(Event::Key(KeyEvent::new(
+                    KeyCode::BackTab,
+                    KeyModifiers::NONE
+                ))),
+                3
+            )
         );
         assert_eq!(
             parse_next_event(b"\x1b[5~"),
-            (Some(Event::Key(KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE))), 4)
+            (
+                Some(Event::Key(KeyEvent::new(
+                    KeyCode::PageUp,
+                    KeyModifiers::NONE
+                ))),
+                4
+            )
         );
         assert_eq!(
             parse_next_event(b"\x1b[20~"),
-            (Some(Event::Key(KeyEvent::new(KeyCode::F(9), KeyModifiers::NONE))), 5)
+            (
+                Some(Event::Key(KeyEvent::new(KeyCode::F(9), KeyModifiers::NONE))),
+                5
+            )
         );
         assert_eq!(
             parse_next_event(b"\x1bOQ"),
-            (Some(Event::Key(KeyEvent::new(KeyCode::F(2), KeyModifiers::NONE))), 3)
+            (
+                Some(Event::Key(KeyEvent::new(KeyCode::F(2), KeyModifiers::NONE))),
+                3
+            )
         );
         assert_eq!(
             parse_next_event("ş".as_bytes()),
-            (Some(Event::Key(KeyEvent::new(KeyCode::Char('ş'), KeyModifiers::NONE))), 2)
+            (
+                Some(Event::Key(KeyEvent::new(
+                    KeyCode::Char('ş'),
+                    KeyModifiers::NONE
+                ))),
+                2
+            )
         );
     }
 
@@ -424,7 +514,7 @@ mod tests {
                 12
             )
         );
-        // Mouse release ignored
+
         assert_eq!(parse_next_event(b"\x1b[<0;12;4m"), (None, 10));
     }
 }

@@ -12,10 +12,10 @@ pub fn create_main_layout(area: Rect) -> MainLayout {
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(3),  // Tab bar
-            Constraint::Length(4),  // Summary bar
-            Constraint::Min(0),     // Main content
-            Constraint::Length(1),  // Footer
+            Constraint::Length(3),
+            Constraint::Length(4),
+            Constraint::Min(0),
+            Constraint::Length(1),
         ])
         .split(area);
 
@@ -35,7 +35,7 @@ mod tests {
     fn test_main_layout() {
         let area = Rect::new(0, 0, 80, 24);
         let layout = create_main_layout(area);
-        
+
         assert_eq!(layout.tab_area.height, 3);
         assert_eq!(layout.summary_area.height, 4);
         assert_eq!(layout.footer_area.height, 1);

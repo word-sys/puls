@@ -47,7 +47,6 @@ impl PowerMonitor {
             }
         }
 
-        // Use primary battery (e.g. BAT0 or BAT1)
         if let Some((name, bat_path)) = battery_paths.into_iter().next() {
             let status = fs::read_to_string(bat_path.join("status"))
                 .unwrap_or_else(|_| "Unknown".to_string())
@@ -78,39 +77,48 @@ impl PowerMonitor {
 
             let voltage_volts = voltage_now_uv.map(|v| v as f64 / 1_000_000.0);
 
-            // Check power_now (uW) or current_now (uA) * voltage_now (uV)
             let power_watts = if let Ok(s) = fs::read_to_string(bat_path.join("power_now")) {
                 s.trim().parse::<f64>().ok().map(|p| p / 1_000_000.0)
-            } else if let (Some(v), Ok(c_str)) = (voltage_now_uv, fs::read_to_string(bat_path.join("current_now"))) {
-                c_str.trim().parse::<u64>().ok().map(|c| (c as f64 * v as f64) / 1_000_000_000_000.0)
+            } else if let (Some(v), Ok(c_str)) = (
+                voltage_now_uv,
+                fs::read_to_string(bat_path.join("current_now")),
+            ) {
+                c_str
+                    .trim()
+                    .parse::<u64>()
+                    .ok()
+                    .map(|c| (c as f64 * v as f64) / 1_000_000_000_000.0)
             } else {
                 None
             };
 
-            // Energy calculations (Wh)
-            let (energy_full_wh, energy_design_wh) = if fs::read_to_string(bat_path.join("energy_now")).is_ok() {
-                let full = fs::read_to_string(bat_path.join("energy_full"))
-                    .ok()
-                    .and_then(|s| s.trim().parse::<f64>().ok())
-                    .map(|e| e / 1_000_000.0);
-                let design = fs::read_to_string(bat_path.join("energy_full_design"))
-                    .ok()
-                    .and_then(|s| s.trim().parse::<f64>().ok())
-                    .map(|e| e / 1_000_000.0);
-                (full, design)
-            } else if let (Some(v), Ok(_)) = (voltage_now_uv, fs::read_to_string(bat_path.join("charge_now"))) {
-                let full = fs::read_to_string(bat_path.join("charge_full"))
-                    .ok()
-                    .and_then(|s| s.trim().parse::<f64>().ok())
-                    .map(|c| (c * v as f64) / 1_000_000_000_000.0);
-                let design = fs::read_to_string(bat_path.join("charge_full_design"))
-                    .ok()
-                    .and_then(|s| s.trim().parse::<f64>().ok())
-                    .map(|c| (c * v as f64) / 1_000_000_000_000.0);
-                (full, design)
-            } else {
-                (None, None)
-            };
+            let (energy_full_wh, energy_design_wh) =
+                if fs::read_to_string(bat_path.join("energy_now")).is_ok() {
+                    let full = fs::read_to_string(bat_path.join("energy_full"))
+                        .ok()
+                        .and_then(|s| s.trim().parse::<f64>().ok())
+                        .map(|e| e / 1_000_000.0);
+                    let design = fs::read_to_string(bat_path.join("energy_full_design"))
+                        .ok()
+                        .and_then(|s| s.trim().parse::<f64>().ok())
+                        .map(|e| e / 1_000_000.0);
+                    (full, design)
+                } else if let (Some(v), Ok(_)) = (
+                    voltage_now_uv,
+                    fs::read_to_string(bat_path.join("charge_now")),
+                ) {
+                    let full = fs::read_to_string(bat_path.join("charge_full"))
+                        .ok()
+                        .and_then(|s| s.trim().parse::<f64>().ok())
+                        .map(|c| (c * v as f64) / 1_000_000_000_000.0);
+                    let design = fs::read_to_string(bat_path.join("charge_full_design"))
+                        .ok()
+                        .and_then(|s| s.trim().parse::<f64>().ok())
+                        .map(|c| (c * v as f64) / 1_000_000_000_000.0);
+                    (full, design)
+                } else {
+                    (None, None)
+                };
 
             let health_percent = match (energy_full_wh, energy_design_wh) {
                 (Some(full), Some(design)) if design > 0.0 => {
@@ -119,13 +127,14 @@ impl PowerMonitor {
                 _ => None,
             };
 
-            // CPU Scaling governor
-            let cpu_governor = fs::read_to_string("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor")
-                .ok()
-                .map(|s| s.trim().to_string());
-            let cpu_driver = fs::read_to_string("/sys/devices/system/cpu/cpu0/cpufreq/scaling_driver")
-                .ok()
-                .map(|s| s.trim().to_string());
+            let cpu_governor =
+                fs::read_to_string("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor")
+                    .ok()
+                    .map(|s| s.trim().to_string());
+            let cpu_driver =
+                fs::read_to_string("/sys/devices/system/cpu/cpu0/cpufreq/scaling_driver")
+                    .ok()
+                    .map(|s| s.trim().to_string());
 
             Some(BatteryInfo {
                 name,

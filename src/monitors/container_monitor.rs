@@ -58,7 +58,10 @@ impl ContainerMonitor {
             }
         }
 
-        candidates.push(PathBuf::from(format!("/run/user/{}/podman/podman.sock", uid)));
+        candidates.push(PathBuf::from(format!(
+            "/run/user/{}/podman/podman.sock",
+            uid
+        )));
         candidates.push(PathBuf::from(format!("/run/user/{}/docker.sock", uid)));
         candidates.push(PathBuf::from("/var/run/docker.sock"));
         candidates.push(PathBuf::from("/run/podman/podman.sock"));
@@ -107,7 +110,10 @@ impl ContainerMonitor {
         match client.get("/_ping", ping_timeout) {
             Ok(resp) if resp.status_code == 200 => {}
             Ok(resp) => {
-                return Err(format!("Container daemon returned HTTP {}", resp.status_code));
+                return Err(format!(
+                    "Container daemon returned HTTP {}",
+                    resp.status_code
+                ));
             }
             Err(e) => {
                 if e.contains("Permission denied") {
@@ -120,7 +126,10 @@ impl ContainerMonitor {
         let list_timeout = Duration::from_millis((timeout_ms / 2).max(150));
         let list_resp = client.get("/containers/json", list_timeout)?;
         if list_resp.status_code != 200 {
-            return Err(format!("Failed to list containers (HTTP {})", list_resp.status_code));
+            return Err(format!(
+                "Failed to list containers (HTTP {})",
+                list_resp.status_code
+            ));
         }
 
         let root_json = list_resp.json()?;
@@ -150,7 +159,11 @@ impl ContainerMonitor {
                 .and_then(|arr| arr.first())
                 .and_then(|v| v.as_str())
                 .map(|n| n.strip_prefix('/').unwrap_or(n).to_string())
-                .or_else(|| item.get("Name").and_then(|v| v.as_str()).map(|s| s.to_string()))
+                .or_else(|| {
+                    item.get("Name")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.to_string())
+                })
                 .unwrap_or_else(|| "unnamed".to_string());
 
             let status = item
@@ -174,7 +187,10 @@ impl ContainerMonitor {
                 metrics
             } else {
                 let stats_path = format!("/containers/{}/stats?stream=false", id_full);
-                match client.get(&stats_path, stats_timeout).and_then(|r| r.json()) {
+                match client
+                    .get(&stats_path, stats_timeout)
+                    .and_then(|r| r.json())
+                {
                     Ok(stats_json) => self.calculate_container_metrics_json(
                         &id_full,
                         &stats_json,
@@ -332,27 +348,38 @@ impl ContainerMonitor {
 
         let memory_usage = stats
             .get("memory_stats")
-            .and_then(|m| {
+            .map(|m| {
                 let usage = m.get("usage").and_then(|v| v.as_u64()).unwrap_or(0);
                 let inactive_file = m
                     .get("stats")
-                    .and_then(|s| s.get("inactive_file").or_else(|| s.get("total_inactive_file")))
+                    .and_then(|s| {
+                        s.get("inactive_file")
+                            .or_else(|| s.get("total_inactive_file"))
+                    })
                     .and_then(|v| v.as_u64())
                     .unwrap_or(0);
-                Some(usage.saturating_sub(inactive_file))
+                usage.saturating_sub(inactive_file)
             })
             .unwrap_or(0);
         let memory_display = format_size(memory_usage);
 
         if let Some(networks) = stats.get("networks").and_then(|n| n.as_object()) {
             for net_data in networks.values() {
-                container_io_stats.net_rx += net_data.get("rx_bytes").and_then(|v| v.as_u64()).unwrap_or(0);
-                container_io_stats.net_tx += net_data.get("tx_bytes").and_then(|v| v.as_u64()).unwrap_or(0);
+                container_io_stats.net_rx += net_data
+                    .get("rx_bytes")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0);
+                container_io_stats.net_tx += net_data
+                    .get("tx_bytes")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0);
             }
         }
 
-        let net_rx_rate = calculate_rate(container_io_stats.net_rx, prev_stats.net_rx, elapsed_secs);
-        let net_tx_rate = calculate_rate(container_io_stats.net_tx, prev_stats.net_tx, elapsed_secs);
+        let net_rx_rate =
+            calculate_rate(container_io_stats.net_rx, prev_stats.net_rx, elapsed_secs);
+        let net_tx_rate =
+            calculate_rate(container_io_stats.net_tx, prev_stats.net_tx, elapsed_secs);
 
         if let Some(entries) = stats
             .get("blkio_stats")
@@ -370,8 +397,10 @@ impl ContainerMonitor {
             }
         }
 
-        let disk_read_rate = calculate_rate(container_io_stats.disk_r, prev_stats.disk_r, elapsed_secs);
-        let disk_write_rate = calculate_rate(container_io_stats.disk_w, prev_stats.disk_w, elapsed_secs);
+        let disk_read_rate =
+            calculate_rate(container_io_stats.disk_r, prev_stats.disk_r, elapsed_secs);
+        let disk_write_rate =
+            calculate_rate(container_io_stats.disk_w, prev_stats.disk_w, elapsed_secs);
 
         current_stats.insert(container_id.to_string(), container_io_stats);
 
@@ -472,12 +501,25 @@ impl ContainerMonitor {
                     let msg = resp
                         .json()
                         .ok()
-                        .and_then(|j| j.get("message").and_then(|v| v.as_str()).map(|s| s.to_string()))
+                        .and_then(|j| {
+                            j.get("message")
+                                .and_then(|v| v.as_str())
+                                .map(|s| s.to_string())
+                        })
                         .unwrap_or_else(|| resp.body_string());
-                    return Err(format!("Container {} failed (HTTP {}): {}", action, resp.status_code, msg.trim()));
+                    return Err(format!(
+                        "Container {} failed (HTTP {}): {}",
+                        action,
+                        resp.status_code,
+                        msg.trim()
+                    ));
                 }
                 Err(e) => {
-                    crate::puls_warn!("Socket action {} failed, trying CLI fallback: {}", action, e);
+                    crate::puls_warn!(
+                        "Socket action {} failed, trying CLI fallback: {}",
+                        action,
+                        e
+                    );
                 }
             }
         }
@@ -495,7 +537,10 @@ impl ContainerMonitor {
             }
         }
 
-        Err(format!("Failed to execute '{}' on container {}", action, container_id))
+        Err(format!(
+            "Failed to execute '{}' on container {}",
+            action, container_id
+        ))
     }
 
     pub fn start_container(&self, container_id: &str) -> Result<(), String> {
@@ -549,7 +594,10 @@ impl ContainerMonitor {
             }
         }
 
-        Err(format!("Failed to retrieve logs for container {}", container_id))
+        Err(format!(
+            "Failed to retrieve logs for container {}",
+            container_id
+        ))
     }
 }
 
@@ -614,7 +662,8 @@ mod tests {
 
     #[test]
     fn test_mock_docker_socket_list_and_stats() {
-        let sock_path = std::env::temp_dir().join(format!("puls_docker_mock_{}.sock", std::process::id()));
+        let sock_path =
+            std::env::temp_dir().join(format!("puls_docker_mock_{}.sock", std::process::id()));
         let _ = std::fs::remove_file(&sock_path);
         let listener = UnixListener::bind(&sock_path).expect("bind mock docker socket");
 

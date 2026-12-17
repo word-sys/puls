@@ -15,7 +15,7 @@ pub fn char_width(ch: char) -> usize {
     if cp == 0 || cp < 0x20 || (0x7f..0xa0).contains(&cp) {
         return 0;
     }
-    // Combining diacritical marks
+
     if (0x0300..=0x036F).contains(&cp)
         || (0x1AB0..=0x1AFF).contains(&cp)
         || (0x1DC0..=0x1DFF).contains(&cp)
@@ -24,7 +24,7 @@ pub fn char_width(ch: char) -> usize {
     {
         return 0;
     }
-    // Wide East Asian & common emoji ranges
+
     if (0x1100..=0x115F).contains(&cp)
         || (0x2E80..=0xA4CF).contains(&cp)
         || (0xAC00..=0xD7A3).contains(&cp)

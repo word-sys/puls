@@ -1,9 +1,9 @@
 use crate::sys::nvml::{self, NvmlClient};
 use crate::types::GpuInfo;
 use std::collections::VecDeque;
-use std::process::Command;
-use std::path::Path;
 use std::fs;
+use std::path::Path;
+use std::process::Command;
 
 pub struct GpuMonitor {
     gpu_history: VecDeque<Vec<u32>>,
@@ -23,21 +23,21 @@ impl GpuMonitor {
             last_nvidia_update: None,
         }
     }
-    
+
     pub fn get_gpu_info(&mut self) -> Result<Vec<GpuInfo>, String> {
         let mut gpus = Vec::new();
         let mut errors = Vec::new();
-        
+
         match self.get_nvidia_gpus() {
             Ok(mut nvidia_gpus) => gpus.append(&mut nvidia_gpus),
             Err(e) => errors.push(format!("NVIDIA: {}", e)),
         }
-        
+
         match self.get_drm_gpus() {
             Ok(mut drm_gpus) => gpus.append(&mut drm_gpus),
             Err(e) => errors.push(format!("DRM: {}", e)),
         }
-        
+
         if gpus.is_empty() {
             if errors.is_empty() {
                 Err("No supported GPUs found".to_string())
@@ -46,12 +46,14 @@ impl GpuMonitor {
             }
         } else {
             for (i, gpu) in gpus.iter_mut().enumerate() {
-                gpu.utilization_history = self.gpu_history
+                gpu.utilization_history = self
+                    .gpu_history
                     .iter()
                     .filter_map(|frame| frame.get(i).cloned())
                     .collect();
-                    
-                gpu.memory_history = self.gpu_memory_history
+
+                gpu.memory_history = self
+                    .gpu_memory_history
                     .iter()
                     .filter_map(|frame| frame.get(i).cloned())
                     .collect();
@@ -59,7 +61,7 @@ impl GpuMonitor {
             Ok(gpus)
         }
     }
-    
+
     fn get_nvidia_gpus(&mut self) -> Result<Vec<GpuInfo>, String> {
         if let Some(ref client) = self.nvml {
             if let Ok(gpus) = client.query_gpus() {
@@ -85,21 +87,21 @@ impl GpuMonitor {
             Ok(o) => o,
             Err(_) => return Err("nvidia-smi not found".to_string()),
         };
-            
+
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
             return Err(format!("nvidia-smi failed: {}", stderr.trim()));
         }
-        
+
         let stdout = String::from_utf8_lossy(&output.stdout);
         let mut gpus = Vec::new();
-        
+
         for line in stdout.lines() {
             if let Some(gpu) = parse_nvidia_smi_line(line) {
                 gpus.push(gpu);
             }
         }
-        
+
         self.nvidia_cache = gpus.clone();
         self.last_nvidia_update = Some(std::time::Instant::now());
         Ok(gpus)
@@ -108,7 +110,7 @@ impl GpuMonitor {
     fn get_drm_gpus(&self) -> Result<Vec<GpuInfo>, String> {
         let mut gpus = Vec::new();
         let drm_path = Path::new("/sys/class/drm");
-        
+
         if !drm_path.exists() {
             return Err("/sys/class/drm not found".to_string());
         }
@@ -118,9 +120,12 @@ impl GpuMonitor {
             let path = entry.path();
             let name = entry.file_name().to_string_lossy().to_string();
 
-            if name.starts_with("card") && !name.contains("-") && name.chars().skip(4).all(|c| c.is_numeric()) {
+            if name.starts_with("card")
+                && !name.contains("-")
+                && name.chars().skip(4).all(|c| c.is_numeric())
+            {
                 let device_path = path.join("device");
-                
+
                 if let Ok(vendor_str) = fs::read_to_string(device_path.join("vendor")) {
                     let vendor_id = vendor_str.trim();
                     if vendor_id == "0x1002" {
@@ -135,17 +140,17 @@ impl GpuMonitor {
                 }
             }
         }
-        
+
         Ok(gpus)
     }
 
     fn parse_amd_gpu(&self, device_path: &Path, card_name: &str) -> Result<GpuInfo, String> {
         let name = fs::read_to_string(device_path.join("product_name"))
-             .or_else(|_| fs::read_to_string(device_path.join("product_number")))
-             .or_else(|_| fs::read_to_string(device_path.join("device")))
-             .unwrap_or_else(|_| format!("AMD GPU ({})", card_name))
-             .trim()
-             .to_string();
+            .or_else(|_| fs::read_to_string(device_path.join("product_number")))
+            .or_else(|_| fs::read_to_string(device_path.join("device")))
+            .unwrap_or_else(|_| format!("AMD GPU ({})", card_name))
+            .trim()
+            .to_string();
 
         let utilization = fs::read_to_string(device_path.join("gpu_busy_percent"))
             .ok()
@@ -155,19 +160,17 @@ impl GpuMonitor {
                     .ok()
                     .and_then(|s| s.trim().parse::<u32>().ok())
             })
-             .or_else(|| {
-                 fs::read_to_string(device_path.join("device/gpu_busy_percent"))
-                    .ok()
-                    .and_then(|s| s.trim().parse::<u32>().ok())
-            })
-             .or_else(|| {
-                 fs::read_to_string(device_path.join("device/load"))
+            .or_else(|| {
+                fs::read_to_string(device_path.join("device/gpu_busy_percent"))
                     .ok()
                     .and_then(|s| s.trim().parse::<u32>().ok())
             })
             .or_else(|| {
-                self.find_hwmon_utilization(device_path)
+                fs::read_to_string(device_path.join("device/load"))
+                    .ok()
+                    .and_then(|s| s.trim().parse::<u32>().ok())
             })
+            .or_else(|| self.find_hwmon_utilization(device_path))
             .unwrap_or(0);
 
         let (memory_used, memory_total) = self.read_amd_memory(device_path);
@@ -176,14 +179,18 @@ impl GpuMonitor {
 
         let mut graphics_clock = self.read_amd_clock(device_path, "pp_dpm_sclk").unwrap_or(0);
         if graphics_clock == 0 {
-             graphics_clock = self.find_hwmon_clock(device_path, "freq1_input").unwrap_or(0);
+            graphics_clock = self
+                .find_hwmon_clock(device_path, "freq1_input")
+                .unwrap_or(0);
         }
 
         let mut memory_clock = self.read_amd_clock(device_path, "pp_dpm_mclk").unwrap_or(0);
         if memory_clock == 0 {
-             memory_clock = self.find_hwmon_clock(device_path, "freq2_input").unwrap_or(0);
+            memory_clock = self
+                .find_hwmon_clock(device_path, "freq2_input")
+                .unwrap_or(0);
         }
-        
+
         let pci_link_gen = fs::read_to_string(device_path.join("current_link_speed"))
             .ok()
             .and_then(|s| parse_pci_link_speed_from_str(&s));
@@ -215,9 +222,9 @@ impl GpuMonitor {
         let (fan_rpm, fan_percent) = self.find_hwmon_fan(device_path);
 
         let (edge_temp, junction_temp, vram_temp) = self.find_amd_hwmon_temps(device_path);
-        let temperature = edge_temp.unwrap_or(temperature); 
-        let memory_temperature = vram_temp;  
-        let vram_temp_val = junction_temp;    
+        let temperature = edge_temp.unwrap_or(temperature);
+        let memory_temperature = vram_temp;
+        let vram_temp_val = junction_temp;
 
         let driver_ver = fs::read_to_string(device_path.join("driver_version"))
             .map(|s| s.trim().to_string())
@@ -251,18 +258,18 @@ impl GpuMonitor {
             gpu_processes: nvml::scan_drm_gpu_processes("amdgpu"),
         })
     }
-    
+
     fn read_amd_memory(&self, device_path: &Path) -> (u64, u64) {
         let mut total = fs::read_to_string(device_path.join("mem_info_vram_total"))
             .ok()
             .and_then(|s| s.trim().parse::<u64>().ok())
             .unwrap_or(0);
-            
+
         let mut used = fs::read_to_string(device_path.join("mem_info_vram_used"))
             .ok()
             .and_then(|s| s.trim().parse::<u64>().ok())
             .unwrap_or(0);
-            
+
         if total == 0 {
             total = fs::read_to_string(device_path.join("vram_total"))
                 .ok()
@@ -296,32 +303,32 @@ impl GpuMonitor {
         let hwmon_dir = device_path.join("hwmon");
         if let Ok(entries) = fs::read_dir(hwmon_dir) {
             for entry in entries.flatten() {
-                 let hwmon_path = entry.path();
-                 
-                 let path = hwmon_path.join(filename);
-                 if path.exists() {
-                     if let Ok(s) = fs::read_to_string(&path) {
-                         if let Ok(val) = s.trim().parse::<u32>() {
-                             return Some(val / 1_000_000);
-                         }
-                     }
-                 }
-                 
-                 if filename.starts_with("freq") {
-                     for i in 1..=3 {
-                         let alt_path = hwmon_path.join(format!("freq{}_input", i));
-                         if alt_path.exists() {
-                             if let Ok(s) = fs::read_to_string(&alt_path) {
-                                 if let Ok(val) = s.trim().parse::<u32>() {
-                                      let mhz = val / 1_000_000;
-                                      if mhz > 100 {
-                                          return Some(mhz);
-                                      }
-                                 }
-                             }
-                         }
-                     }
-                 }
+                let hwmon_path = entry.path();
+
+                let path = hwmon_path.join(filename);
+                if path.exists() {
+                    if let Ok(s) = fs::read_to_string(&path) {
+                        if let Ok(val) = s.trim().parse::<u32>() {
+                            return Some(val / 1_000_000);
+                        }
+                    }
+                }
+
+                if filename.starts_with("freq") {
+                    for i in 1..=3 {
+                        let alt_path = hwmon_path.join(format!("freq{}_input", i));
+                        if alt_path.exists() {
+                            if let Ok(s) = fs::read_to_string(&alt_path) {
+                                if let Ok(val) = s.trim().parse::<u32>() {
+                                    let mhz = val / 1_000_000;
+                                    if mhz > 100 {
+                                        return Some(mhz);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
         None
@@ -345,10 +352,15 @@ impl GpuMonitor {
         None
     }
 
-    fn parse_intel_gpu(&self, card_path: &Path, device_path: &Path, card_name: &str) -> Result<GpuInfo, String> {
+    fn parse_intel_gpu(
+        &self,
+        card_path: &Path,
+        device_path: &Path,
+        card_name: &str,
+    ) -> Result<GpuInfo, String> {
         let name = fs::read_to_string(device_path.join("device"))
-             .map(|id| format!("Intel Graphics ({})", id.trim()))
-             .unwrap_or_else(|_| format!("Intel GPU ({})", card_name));
+            .map(|id| format!("Intel Graphics ({})", id.trim()))
+            .unwrap_or_else(|_| format!("Intel GPU ({})", card_name));
 
         let act_freq_paths = [
             card_path.join("gt/gt0/rps_act_freq_mhz"),
@@ -392,19 +404,27 @@ impl GpuMonitor {
             }
         }
 
-        let utilization = fs::read_to_string(
-                device_path.join("gt/gt0/engines/rcs0/busy"))
-            .or_else(|_| fs::read_to_string(
-                Path::new("/sys/kernel/debug/dri").join(card_name).join("i915_forcewake_user")))
+        let utilization = fs::read_to_string(device_path.join("gt/gt0/engines/rcs0/busy"))
+            .or_else(|_| {
+                fs::read_to_string(
+                    Path::new("/sys/kernel/debug/dri")
+                        .join(card_name)
+                        .join("i915_forcewake_user"),
+                )
+            })
             .ok()
             .and_then(|s| s.trim().parse::<u32>().ok())
             .unwrap_or(0);
 
         let memory_total = fs::read_to_string(device_path.join("mem_info_vram_total"))
-            .ok().and_then(|s| s.trim().parse::<u64>().ok()).unwrap_or(0);
+            .ok()
+            .and_then(|s| s.trim().parse::<u64>().ok())
+            .unwrap_or(0);
         let memory_used = fs::read_to_string(device_path.join("mem_info_vram_used"))
-            .ok().and_then(|s| s.trim().parse::<u64>().ok()).unwrap_or(0);
-             
+            .ok()
+            .and_then(|s| s.trim().parse::<u64>().ok())
+            .unwrap_or(0);
+
         let temperature = self.find_hwmon_temp(device_path).unwrap_or(0);
         let power_usage = self.find_hwmon_power(device_path).unwrap_or(0);
         let power_limit = self.find_hwmon_power_limit(device_path);
@@ -424,7 +444,7 @@ impl GpuMonitor {
             .ok()
             .and_then(|s| s.trim().parse::<u32>().ok())
             .filter(|&w| w > 0 && w < 255);
-        
+
         Ok(GpuInfo {
             name,
             brand: "Intel".to_string(),
@@ -438,7 +458,7 @@ impl GpuMonitor {
             power_usage,
             graphics_clock,
             memory_clock,
-            fan_speed: None, 
+            fan_speed: None,
             fan_rpm: self.find_hwmon_fan(device_path).0,
             pci_link_gen,
             pci_link_width,
@@ -462,10 +482,10 @@ impl GpuMonitor {
         let hwmon_dir = device_path.join("hwmon");
         if let Ok(entries) = fs::read_dir(hwmon_dir) {
             for entry in entries.flatten() {
-                 let path = entry.path();
-                 if path.is_dir() {
-                     if let Ok(hwmon_entries) = fs::read_dir(&path) {
-                         for hwmon_entry in hwmon_entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    if let Ok(hwmon_entries) = fs::read_dir(&path) {
+                        for hwmon_entry in hwmon_entries.flatten() {
                             let file_name = hwmon_entry.file_name().to_string_lossy().to_string();
                             if file_name.starts_with("temp") && file_name.ends_with("_input") {
                                 if let Ok(s) = fs::read_to_string(hwmon_entry.path()) {
@@ -474,9 +494,9 @@ impl GpuMonitor {
                                     }
                                 }
                             }
-                         }
-                     }
-                 }
+                        }
+                    }
+                }
             }
         }
         None
@@ -490,7 +510,9 @@ impl GpuMonitor {
         if let Ok(entries) = fs::read_dir(&hwmon_dir) {
             for entry in entries.flatten() {
                 let path = entry.path();
-                if !path.is_dir() { continue; }
+                if !path.is_dir() {
+                    continue;
+                }
                 if edge.is_none() {
                     if let Ok(s) = fs::read_to_string(path.join("temp1_input")) {
                         if let Ok(val) = s.trim().parse::<u32>() {
@@ -524,7 +546,9 @@ impl GpuMonitor {
         if let Ok(entries) = fs::read_dir(&hwmon_dir) {
             for entry in entries.flatten() {
                 let path = entry.path();
-                if !path.is_dir() { continue; }
+                if !path.is_dir() {
+                    continue;
+                }
                 if fan_rpm.is_none() {
                     if let Ok(s) = fs::read_to_string(path.join("fan1_input")) {
                         fan_rpm = s.trim().parse::<u32>().ok();
@@ -541,17 +565,20 @@ impl GpuMonitor {
         }
         (fan_rpm, fan_pct)
     }
-    
+
     fn find_hwmon_power(&self, device_path: &Path) -> Option<u32> {
-         let hwmon_dir = device_path.join("hwmon");
+        let hwmon_dir = device_path.join("hwmon");
         if let Ok(entries) = fs::read_dir(hwmon_dir) {
             for entry in entries.flatten() {
-                 let path = entry.path();
-                 if path.is_dir() {
-                     if let Ok(hwmon_entries) = fs::read_dir(&path) {
+                let path = entry.path();
+                if path.is_dir() {
+                    if let Ok(hwmon_entries) = fs::read_dir(&path) {
                         for hwmon_entry in hwmon_entries.flatten() {
                             let file_name = hwmon_entry.file_name().to_string_lossy().to_string();
-                            if file_name.starts_with("power") && (file_name.ends_with("_average") || file_name.ends_with("_input")) {
+                            if file_name.starts_with("power")
+                                && (file_name.ends_with("_average")
+                                    || file_name.ends_with("_input"))
+                            {
                                 if let Ok(s) = fs::read_to_string(hwmon_entry.path()) {
                                     if let Ok(val) = s.trim().parse::<u32>() {
                                         return Some(val / 1000);
@@ -559,8 +586,8 @@ impl GpuMonitor {
                                 }
                             }
                         }
-                     }
-                 }
+                    }
+                }
             }
         }
         None
@@ -598,9 +625,17 @@ impl GpuMonitor {
         if let Ok(entries) = fs::read_dir(&hwmon_dir) {
             for entry in entries.flatten() {
                 let path = entry.path();
-                if !path.is_dir() { continue; }
+                if !path.is_dir() {
+                    continue;
+                }
 
-                for alarm in ["temp1_crit_alarm", "temp2_crit_alarm", "temp3_crit_alarm", "temp1_emergency_alarm", "temp1_alarm"] {
+                for alarm in [
+                    "temp1_crit_alarm",
+                    "temp2_crit_alarm",
+                    "temp3_crit_alarm",
+                    "temp1_emergency_alarm",
+                    "temp1_alarm",
+                ] {
                     if let Ok(s) = fs::read_to_string(path.join(alarm)) {
                         if s.trim() == "1" {
                             reasons.push("Thermal");
@@ -626,7 +661,11 @@ impl GpuMonitor {
         }
     }
 
-    fn find_intel_throttling(&self, card_path: &Path, device_path: &Path) -> (Option<String>, bool) {
+    fn find_intel_throttling(
+        &self,
+        card_path: &Path,
+        device_path: &Path,
+    ) -> (Option<String>, bool) {
         let mut reasons = Vec::new();
         let mut throttled = false;
 
@@ -693,7 +732,7 @@ impl GpuMonitor {
             (Some("None".to_string()), false)
         }
     }
-    
+
     pub fn get_primary_gpu_utilization(&self, gpus: &[GpuInfo]) -> Option<u32> {
         if gpus.is_empty() {
             None
@@ -701,20 +740,23 @@ impl GpuMonitor {
             Some(gpus.iter().map(|g| g.utilization).max().unwrap_or(0))
         }
     }
-    
+
     pub fn update_gpu_history(&mut self, gpus: &[GpuInfo], max_history: usize) {
         let utilizations: Vec<u32> = gpus.iter().map(|g| g.utilization).collect();
-        let memory_usage: Vec<u32> = gpus.iter().map(|g| {
-            if g.memory_total > 0 {
-                ((g.memory_used as f64 / g.memory_total as f64) * 100.0) as u32
-            } else {
-                0
-            }
-        }).collect();
-        
+        let memory_usage: Vec<u32> = gpus
+            .iter()
+            .map(|g| {
+                if g.memory_total > 0 {
+                    ((g.memory_used as f64 / g.memory_total as f64) * 100.0) as u32
+                } else {
+                    0
+                }
+            })
+            .collect();
+
         self.gpu_history.push_back(utilizations);
         self.gpu_memory_history.push_back(memory_usage);
-        
+
         while self.gpu_history.len() > max_history {
             self.gpu_history.pop_front();
         }
@@ -722,7 +764,7 @@ impl GpuMonitor {
             self.gpu_memory_history.pop_front();
         }
     }
-    
+
     pub fn is_available(&self) -> bool {
         true
     }
@@ -731,13 +773,21 @@ impl GpuMonitor {
 pub fn parse_pci_link_speed_from_str(s: &str) -> Option<u32> {
     let s = s.trim();
     if s.contains("GT/s") {
-        if s.contains("2.5") { Some(1) }
-        else if s.contains("5.0") { Some(2) }
-        else if s.contains("8.0") { Some(3) }
-        else if s.contains("16.0") { Some(4) }
-        else if s.contains("32.0") { Some(5) }
-        else if s.contains("64.0") { Some(6) }
-        else { None }
+        if s.contains("2.5") {
+            Some(1)
+        } else if s.contains("5.0") {
+            Some(2)
+        } else if s.contains("8.0") {
+            Some(3)
+        } else if s.contains("16.0") {
+            Some(4)
+        } else if s.contains("32.0") {
+            Some(5)
+        } else if s.contains("64.0") {
+            Some(6)
+        } else {
+            None
+        }
     } else {
         s.parse::<u32>().ok()
     }
@@ -769,7 +819,11 @@ pub fn parse_nvidia_throttle_mask(mask: u64) -> (Option<String>, bool) {
         reasons.push("HW Slowdown");
     }
 
-    let is_throttling = has_hw_thermal || has_sw_thermal || has_sw_power_cap || has_hw_power_brake || has_hw_slowdown;
+    let is_throttling = has_hw_thermal
+        || has_sw_thermal
+        || has_sw_power_cap
+        || has_hw_power_brake
+        || has_hw_slowdown;
 
     if reasons.is_empty() {
         if (mask & 0x0001) != 0 {
@@ -790,20 +844,20 @@ pub fn parse_nvidia_smi_line(line: &str) -> Option<GpuInfo> {
         return None;
     }
 
-    let name            = parts[0].to_string();
-    let utilization     = parts[1].parse::<u32>().unwrap_or(0);
-    let mem_util        = parts[2].parse::<u32>().ok(); 
-    let memory_used     = parts[3].parse::<u64>().unwrap_or(0) * 1024 * 1024;
-    let memory_total    = parts[4].parse::<u64>().unwrap_or(0) * 1024 * 1024;
-    let temperature     = parts[5].parse::<u32>().unwrap_or(0);
-    let mem_temp        = parts[6].trim().parse::<u32>().ok();
-    let power_usage     = (parts[7].parse::<f32>().unwrap_or(0.0) * 1000.0) as u32;
-    let graphics_clock  = parts[8].parse::<u32>().unwrap_or(0);
-    let memory_clock    = parts[9].parse::<u32>().unwrap_or(0);
-    let fan_speed       = parts[10].trim().parse::<u32>().ok();
-    let driver_version  = parts.get(11).unwrap_or(&"Unknown").trim().to_string();
-    let pci_link_gen    = parts.get(12).and_then(|s| s.trim().parse::<u32>().ok());
-    let pci_link_width  = parts.get(13).and_then(|s| s.trim().parse::<u32>().ok());
+    let name = parts[0].to_string();
+    let utilization = parts[1].parse::<u32>().unwrap_or(0);
+    let mem_util = parts[2].parse::<u32>().ok();
+    let memory_used = parts[3].parse::<u64>().unwrap_or(0) * 1024 * 1024;
+    let memory_total = parts[4].parse::<u64>().unwrap_or(0) * 1024 * 1024;
+    let temperature = parts[5].parse::<u32>().unwrap_or(0);
+    let mem_temp = parts[6].trim().parse::<u32>().ok();
+    let power_usage = (parts[7].parse::<f32>().unwrap_or(0.0) * 1000.0) as u32;
+    let graphics_clock = parts[8].parse::<u32>().unwrap_or(0);
+    let memory_clock = parts[9].parse::<u32>().unwrap_or(0);
+    let fan_speed = parts[10].trim().parse::<u32>().ok();
+    let driver_version = parts.get(11).unwrap_or(&"Unknown").trim().to_string();
+    let pci_link_gen = parts.get(12).and_then(|s| s.trim().parse::<u32>().ok());
+    let pci_link_width = parts.get(13).and_then(|s| s.trim().parse::<u32>().ok());
 
     let power_limit = parts.get(14).and_then(|s| {
         let s = s.trim();
@@ -895,27 +949,22 @@ mod tests {
 
     #[test]
     fn test_parse_nvidia_throttle_mask() {
-        // Idle
         let (reason, throttling) = parse_nvidia_throttle_mask(0x1);
         assert_eq!(reason.as_deref(), Some("Idle"));
         assert!(!throttling);
 
-        // None
         let (reason, throttling) = parse_nvidia_throttle_mask(0x0);
         assert_eq!(reason.as_deref(), Some("None"));
         assert!(!throttling);
 
-        // SW Power Cap
         let (reason, throttling) = parse_nvidia_throttle_mask(0x4);
         assert_eq!(reason.as_deref(), Some("Power Cap"));
         assert!(throttling);
 
-        // HW Thermal
         let (reason, throttling) = parse_nvidia_throttle_mask(0x40);
         assert_eq!(reason.as_deref(), Some("HW Thermal"));
         assert!(throttling);
 
-        // SW Thermal + Power Cap
         let (reason, throttling) = parse_nvidia_throttle_mask(0x24);
         assert_eq!(reason.as_deref(), Some("SW Thermal, Power Cap"));
         assert!(throttling);

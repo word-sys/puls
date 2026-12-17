@@ -1,7 +1,7 @@
+use crate::types::{SocketInfo, SocketProtocol};
 use std::collections::HashMap;
 use std::fs;
 use std::net::Ipv6Addr;
-use crate::types::{SocketInfo, SocketProtocol};
 
 pub fn parse_ipv4_addr(hex_str: &str) -> Option<String> {
     if hex_str.len() != 8 {
@@ -9,7 +9,10 @@ pub fn parse_ipv4_addr(hex_str: &str) -> Option<String> {
     }
     let val = u32::from_str_radix(hex_str, 16).ok()?;
     let bytes = val.to_le_bytes();
-    Some(format!("{}.{}.{}.{}", bytes[0], bytes[1], bytes[2], bytes[3]))
+    Some(format!(
+        "{}.{}.{}.{}",
+        bytes[0], bytes[1], bytes[2], bytes[3]
+    ))
 }
 
 pub fn parse_ipv6_addr(hex_str: &str) -> Option<String> {
@@ -228,10 +231,26 @@ pub fn get_active_sockets() -> Vec<SocketInfo> {
     let proc_map = get_socket_process_map();
     let mut sockets = Vec::new();
 
-    sockets.extend(parse_socket_file("/proc/net/tcp", SocketProtocol::Tcp, &proc_map));
-    sockets.extend(parse_socket_file("/proc/net/tcp6", SocketProtocol::Tcp6, &proc_map));
-    sockets.extend(parse_socket_file("/proc/net/udp", SocketProtocol::Udp, &proc_map));
-    sockets.extend(parse_socket_file("/proc/net/udp6", SocketProtocol::Udp6, &proc_map));
+    sockets.extend(parse_socket_file(
+        "/proc/net/tcp",
+        SocketProtocol::Tcp,
+        &proc_map,
+    ));
+    sockets.extend(parse_socket_file(
+        "/proc/net/tcp6",
+        SocketProtocol::Tcp6,
+        &proc_map,
+    ));
+    sockets.extend(parse_socket_file(
+        "/proc/net/udp",
+        SocketProtocol::Udp,
+        &proc_map,
+    ));
+    sockets.extend(parse_socket_file(
+        "/proc/net/udp6",
+        SocketProtocol::Udp6,
+        &proc_map,
+    ));
 
     sockets.sort_by(|a, b| {
         let p_a = socket_state_priority(&a.state);

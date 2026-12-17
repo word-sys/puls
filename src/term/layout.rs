@@ -8,7 +8,12 @@ pub struct Rect {
 
 impl Rect {
     pub fn new(x: u16, y: u16, width: u16, height: u16) -> Self {
-        Self { x, y, width, height }
+        Self {
+            x,
+            y,
+            width,
+            height,
+        }
     }
 
     pub fn right(self) -> u16 {
@@ -81,8 +86,12 @@ impl Layout {
         let mut offset = 0u16;
         for sz in sizes {
             let rect = match self.direction {
-                Direction::Vertical => Rect::new(inner.x, inner.y.saturating_add(offset), inner.width, sz),
-                Direction::Horizontal => Rect::new(inner.x.saturating_add(offset), inner.y, sz, inner.height),
+                Direction::Vertical => {
+                    Rect::new(inner.x, inner.y.saturating_add(offset), inner.width, sz)
+                }
+                Direction::Horizontal => {
+                    Rect::new(inner.x.saturating_add(offset), inner.y, sz, inner.height)
+                }
             };
             offset = offset.saturating_add(sz);
             rects.push(rect);
@@ -104,7 +113,6 @@ pub fn solve_constraints(constraints: &[Constraint], total: u16) -> Vec<u16> {
     let mut flexible = vec![false; n];
     let mut used: u32 = 0;
 
-    // Pass 1: Fixed Length, Percentage, Ratio, and Min baseline
     for (i, c) in constraints.iter().enumerate() {
         let sz = match *c {
             Constraint::Length(l) => l,
@@ -132,11 +140,16 @@ pub fn solve_constraints(constraints: &[Constraint], total: u16) -> Vec<u16> {
             let share = remaining / flex_indices.len() as u32;
             let mut rem = remaining % flex_indices.len() as u32;
             for idx in flex_indices {
-                let extra = share + if rem > 0 { rem -= 1; 1 } else { 0 };
+                let extra = share
+                    + if rem > 0 {
+                        rem -= 1;
+                        1
+                    } else {
+                        0
+                    };
                 sizes[idx] = sizes[idx].saturating_add(extra as u16);
             }
         } else {
-            // If all constraints are Percentage/Ratio and sum < total due to integer rounding, give remainder to last item
             let has_prop = constraints
                 .iter()
                 .any(|c| matches!(c, Constraint::Percentage(_) | Constraint::Ratio(_, _)));
@@ -149,20 +162,19 @@ pub fn solve_constraints(constraints: &[Constraint], total: u16) -> Vec<u16> {
             let _ = remaining;
         }
     } else if used > total as u32 {
-        // Shrink proportionally / from end so sum never exceeds total
         let mut excess = used - total as u32;
-        // Shrink Min items first, then Percentage/Ratio, then Length
+
         for pass in 0..3 {
             for i in (0..n).rev() {
                 if excess == 0 {
                     break;
                 }
-                let matches_pass = match (pass, constraints[i]) {
-                    (0, Constraint::Min(_)) => true,
-                    (1, Constraint::Percentage(_) | Constraint::Ratio(_, _)) => true,
-                    (2, Constraint::Length(_)) => true,
-                    _ => false,
-                };
+                let matches_pass = matches!(
+                    (pass, constraints[i]),
+                    (0, Constraint::Min(_))
+                        | (1, Constraint::Percentage(_) | Constraint::Ratio(_, _))
+                        | (2, Constraint::Length(_))
+                );
                 if matches_pass && sizes[i] > 0 {
                     let take = (sizes[i] as u32).min(excess);
                     sizes[i] -= take as u16;
@@ -197,14 +209,25 @@ mod tests {
 
         let cols = Layout::default()
             .direction(Direction::Horizontal)
-            .constraints([Constraint::Percentage(33), Constraint::Percentage(33), Constraint::Percentage(34)])
+            .constraints([
+                Constraint::Percentage(33),
+                Constraint::Percentage(33),
+                Constraint::Percentage(34),
+            ])
             .split(Rect::new(0, 0, 100, 10));
         assert_eq!(cols[0].width + cols[1].width + cols[2].width, 100);
     }
 
     #[test]
     fn test_layout_overflow_clamping() {
-        let sizes = solve_constraints(&[Constraint::Length(50), Constraint::Length(50), Constraint::Min(10)], 60);
+        let sizes = solve_constraints(
+            &[
+                Constraint::Length(50),
+                Constraint::Length(50),
+                Constraint::Min(10),
+            ],
+            60,
+        );
         assert_eq!(sizes.iter().sum::<u16>(), 60);
     }
 }

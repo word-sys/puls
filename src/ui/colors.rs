@@ -19,7 +19,7 @@ pub struct ColorScheme {
 impl ColorScheme {
     pub fn nord() -> Self {
         Self {
-            primary: Color::Cyan, 
+            primary: Color::Cyan,
             secondary: Color::Blue,
             accent: Color::Magenta,
             background: Color::Reset,
@@ -50,7 +50,7 @@ impl ColorScheme {
             highlight: Color::Cyan,
         }
     }
-    
+
     pub fn light() -> Self {
         Self {
             primary: Color::Blue,
@@ -145,7 +145,7 @@ impl ThemeManager {
             current_theme: ColorScheme::nord(),
         }
     }
-    
+
     pub fn from_index(index: usize) -> Self {
         let theme = match index % THEME_COUNT {
             0 => ColorScheme::nord(),
@@ -156,13 +156,15 @@ impl ThemeManager {
             5 => ColorScheme::high_contrast(),
             _ => ColorScheme::nord(),
         };
-        Self { current_theme: theme }
+        Self {
+            current_theme: theme,
+        }
     }
-    
+
     pub fn get_theme(&self) -> &ColorScheme {
         &self.current_theme
     }
-    
+
     pub fn theme_name(index: usize) -> &'static str {
         match index % THEME_COUNT {
             0 => "Nord",
@@ -191,12 +193,12 @@ mod tests {
         let dark = ColorScheme::dark();
         assert_eq!(dark.primary, Color::Cyan);
         assert_eq!(dark.background, Color::Reset);
-        
+
         let light = ColorScheme::light();
         assert_eq!(light.primary, Color::Blue);
         assert_eq!(light.background, Color::White);
     }
-    
+
     #[test]
     fn test_process_status_colors() {
         assert_eq!(process_status_color("running"), Color::Green);

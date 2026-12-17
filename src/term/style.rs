@@ -12,7 +12,12 @@ pub fn supports_truecolor() -> bool {
         }
         if let Ok(term) = std::env::var("TERM") {
             let l = term.to_lowercase();
-            if l.contains("256color") || l.contains("kitty") || l.contains("alacritty") || l.contains("wezterm") || l.contains("direct") {
+            if l.contains("256color")
+                || l.contains("kitty")
+                || l.contains("alacritty")
+                || l.contains("wezterm")
+                || l.contains("direct")
+            {
                 return true;
             }
         }

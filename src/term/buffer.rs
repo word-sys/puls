@@ -21,7 +21,7 @@ impl Default for BufferCell {
         Self {
             symbol: " ".to_string(),
             fg: Color::Reset,
-            bg: Color::Black,
+            bg: Color::Reset,
             modifier: Modifier::NONE,
             skip: false,
         }
@@ -33,7 +33,7 @@ impl BufferCell {
         self.symbol.clear();
         self.symbol.push(' ');
         self.fg = Color::Reset;
-        self.bg = Color::Black;
+        self.bg = Color::Reset;
         self.modifier = Modifier::NONE;
         self.skip = false;
     }
@@ -78,11 +78,7 @@ impl Buffer {
     }
 
     fn index_of(&self, x: u16, y: u16) -> Option<usize> {
-        if x < self.area.x
-            || x >= self.area.right()
-            || y < self.area.y
-            || y >= self.area.bottom()
-        {
+        if x < self.area.x || x >= self.area.right() || y < self.area.y || y >= self.area.bottom() {
             return None;
         }
         let lx = (x - self.area.x) as usize;
@@ -104,7 +100,14 @@ impl Buffer {
         }
     }
 
-    pub fn set_stringn(&mut self, mut x: u16, y: u16, s: &str, max_width: usize, style: Style) -> u16 {
+    pub fn set_stringn(
+        &mut self,
+        mut x: u16,
+        y: u16,
+        s: &str,
+        max_width: usize,
+        style: Style,
+    ) -> u16 {
         if y < self.area.y || y >= self.area.bottom() || max_width == 0 {
             return x;
         }
@@ -136,11 +139,25 @@ impl Buffer {
         x
     }
 
-    pub fn set_span(&mut self, x: u16, y: u16, span: &Span<'_>, max_width: usize, base_style: Style) -> u16 {
+    pub fn set_span(
+        &mut self,
+        x: u16,
+        y: u16,
+        span: &Span<'_>,
+        max_width: usize,
+        base_style: Style,
+    ) -> u16 {
         self.set_stringn(x, y, &span.content, max_width, base_style.patch(span.style))
     }
 
-    pub fn set_line(&mut self, mut x: u16, y: u16, line: &Line<'_>, max_width: usize, base_style: Style) -> u16 {
+    pub fn set_line(
+        &mut self,
+        mut x: u16,
+        y: u16,
+        line: &Line<'_>,
+        max_width: usize,
+        base_style: Style,
+    ) -> u16 {
         let start_x = x;
         for span in &line.spans {
             let used = (x.saturating_sub(start_x)) as usize;
@@ -247,14 +264,19 @@ impl<W: Write> Terminal<W> {
         }
 
         self.out_buf.clear();
-        // Synchronized output markers prevent mid-frame tearing in modern terminals
+
         self.out_buf.push_str("\x1b[?2026h");
         if self.force_full_redraw {
             self.out_buf.push_str("\x1b[0m");
-            Color::Black.write_bg_ansi(&mut self.out_buf);
+            Color::Reset.write_bg_ansi(&mut self.out_buf);
             self.out_buf.push_str("\x1b[2J");
         }
-        emit_diff(&self.previous, &self.current, self.force_full_redraw, &mut self.out_buf);
+        emit_diff(
+            &self.previous,
+            &self.current,
+            self.force_full_redraw,
+            &mut self.out_buf,
+        );
         self.out_buf.push_str("\x1b[0m\x1b[?2026l");
 
         self.writer.write_all(self.out_buf.as_bytes())?;
@@ -325,7 +347,13 @@ pub fn emit_diff(prev: &Buffer, curr: &Buffer, full: bool, out: &mut String) {
             }
 
             out.push_str(&cell.symbol);
-            let adv = cell.symbol.chars().next().map(char_width).unwrap_or(1).max(1);
+            let adv = cell
+                .symbol
+                .chars()
+                .next()
+                .map(char_width)
+                .unwrap_or(1)
+                .max(1);
             last_x = Some(x + adv);
             last_y = Some(y);
         }
@@ -341,16 +369,23 @@ mod tests {
         let area = Rect::new(0, 0, 10, 2);
         let prev = Buffer::empty(area);
         let mut curr = Buffer::empty(area);
-        curr.set_stringn(2, 1, "HI", 5, Style::default().fg(Color::Green).add_modifier(Modifier::BOLD));
+        curr.set_stringn(
+            2,
+            1,
+            "HI",
+            5,
+            Style::default()
+                .fg(Color::Green)
+                .add_modifier(Modifier::BOLD),
+        );
 
         let mut out = String::new();
         emit_diff(&prev, &curr, false, &mut out);
         assert!(out.contains("\x1b[2;3H"));
         assert!(out.contains("\x1b[1m"));
         assert!(out.contains("\x1b[32m"));
-        assert!(out.contains("\x1b[40m") || out.contains("\x1b[48;2;0;0;0m"));
         assert!(out.contains("HI"));
-        // Unchanged cells should not trigger extra cursor jumps
-        assert_eq!(out.matches("\x1b[").count(), 5); // move + reset + bold + fg + bg
+
+        assert_eq!(out.matches("\x1b[").count(), 4);
     }
 }

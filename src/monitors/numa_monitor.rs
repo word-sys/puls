@@ -1,6 +1,6 @@
+use crate::types::NumaNodeInfo;
 use std::fs;
 use std::path::Path;
-use crate::types::NumaNodeInfo;
 
 pub struct NumaMonitor;
 
@@ -21,7 +21,10 @@ impl NumaMonitor {
             for entry in entries.flatten() {
                 let file_name = entry.file_name();
                 let name_str = file_name.to_string_lossy();
-                if name_str.starts_with("node") && name_str.len() > 4 && name_str[4..].chars().all(|c| c.is_ascii_digit()) {
+                if name_str.starts_with("node")
+                    && name_str.len() > 4
+                    && name_str[4..].chars().all(|c| c.is_ascii_digit())
+                {
                     if let Ok(id) = name_str[4..].parse::<usize>() {
                         let node_dir = entry.path();
                         let cpu_list_str = fs::read_to_string(node_dir.join("cpulist"))
@@ -29,7 +32,8 @@ impl NumaMonitor {
                             .unwrap_or_default();
                         let cpus = parse_cpulist(&cpu_list_str);
 
-                        let (mem_total_bytes, mem_used_bytes, mem_free_bytes, mem_cached_bytes) = parse_meminfo(&node_dir.join("meminfo"), id);
+                        let (mem_total_bytes, mem_used_bytes, mem_free_bytes, mem_cached_bytes) =
+                            parse_meminfo(&node_dir.join("meminfo"), id);
                         let (numa_hit, numa_miss) = parse_numastat(&node_dir.join("numastat"));
 
                         nodes.push(NumaNodeInfo {
@@ -72,7 +76,10 @@ pub fn parse_cpulist(s: &str) -> Vec<usize> {
             continue;
         }
         if let Some((start_str, end_str)) = part.split_once('-') {
-            if let (Ok(start), Ok(end)) = (start_str.trim().parse::<usize>(), end_str.trim().parse::<usize>()) {
+            if let (Ok(start), Ok(end)) = (
+                start_str.trim().parse::<usize>(),
+                end_str.trim().parse::<usize>(),
+            ) {
                 if start <= end {
                     cpus.extend(start..=end);
                 }
@@ -131,7 +138,12 @@ pub fn parse_meminfo_str(content: &str, node_id: usize) -> (u64, u64, u64, u64) 
         raw_used_kb.unwrap_or_else(|| total_kb.saturating_sub(free_kb))
     };
 
-    (total_kb * 1024, used_final_kb * 1024, free_kb * 1024, cache_kb * 1024)
+    (
+        total_kb * 1024,
+        used_final_kb * 1024,
+        free_kb * 1024,
+        cache_kb * 1024,
+    )
 }
 
 fn parse_meminfo(path: &Path, node_id: usize) -> (u64, u64, u64, u64) {
@@ -201,7 +213,7 @@ Node 0 SReclaimable:    1024000 kB
         assert_eq!(total, 16384000 * 1024);
         assert_eq!(free, 4096000 * 1024);
         assert_eq!(cached, (6144000 + 1024000) * 1024);
-        // used = total (16384000) - free (4096000) - cached (7168000) = 5120000
+
         assert_eq!(used, 5120000 * 1024);
     }
 
@@ -221,7 +233,7 @@ numa_foreign 0
     fn test_numa_monitor_query() {
         let monitor = NumaMonitor::new();
         let nodes = monitor.get_numa_nodes();
-        // On our Linux host with NUMA node0, this will return at least 1 node
+
         if !nodes.is_empty() {
             let n0 = &nodes[0];
             assert_eq!(n0.id, 0);

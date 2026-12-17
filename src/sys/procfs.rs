@@ -184,9 +184,18 @@ pub fn read_meminfo() -> MemInfo {
 
 pub fn parse_load_average(content: &str) -> (f64, f64, f64) {
     let mut parts = content.split_whitespace();
-    let one = parts.next().and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
-    let five = parts.next().and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
-    let fifteen = parts.next().and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
+    let one = parts
+        .next()
+        .and_then(|s| s.parse::<f64>().ok())
+        .unwrap_or(0.0);
+    let five = parts
+        .next()
+        .and_then(|s| s.parse::<f64>().ok())
+        .unwrap_or(0.0);
+    let fifteen = parts
+        .next()
+        .and_then(|s| s.parse::<f64>().ok())
+        .unwrap_or(0.0);
     (one, five, fifteen)
 }
 
@@ -412,11 +421,34 @@ pub fn unescape_mount_path(s: &str) -> String {
 
 fn is_pseudo_fs(fs_type: &str, device: &str, mount_point: &str) -> bool {
     const IGNORED_FS: &[&str] = &[
-        "proc", "sysfs", "devtmpfs", "devpts", "tmpfs", "cgroup", "cgroup2",
-        "pstore", "bpf", "tracefs", "debugfs", "securityfs", "hugetlbfs",
-        "mqueue", "fusectl", "configfs", "autofs", "nsfs", "overlay",
-        "squashfs", "ramfs", "rpc_pipefs", "efivarfs", "binfmt_misc",
-        "fuse.portal", "fuse.gvfsd-fuse", "fuse.lxcfs", "selinuxfs",
+        "proc",
+        "sysfs",
+        "devtmpfs",
+        "devpts",
+        "tmpfs",
+        "cgroup",
+        "cgroup2",
+        "pstore",
+        "bpf",
+        "tracefs",
+        "debugfs",
+        "securityfs",
+        "hugetlbfs",
+        "mqueue",
+        "fusectl",
+        "configfs",
+        "autofs",
+        "nsfs",
+        "overlay",
+        "squashfs",
+        "ramfs",
+        "rpc_pipefs",
+        "efivarfs",
+        "binfmt_misc",
+        "fuse.portal",
+        "fuse.gvfsd-fuse",
+        "fuse.lxcfs",
+        "selinuxfs",
     ];
     if IGNORED_FS.contains(&fs_type) {
         return true;
@@ -505,17 +537,14 @@ pub fn stat_filesystem(mount_point: &str) -> Option<FsUsage> {
         }
         let s = stat.assume_init();
         let block_size = if s.f_frsize > 0 {
-            s.f_frsize as u64
+            s.f_frsize
         } else {
-            s.f_bsize as u64
+            s.f_bsize
         };
         let total = s.f_blocks.saturating_mul(block_size);
         let free = s.f_bavail.saturating_mul(block_size);
         let (inodes_total, inodes_used) = if s.f_files > 0 {
-            (
-                Some(s.f_files),
-                Some(s.f_files.saturating_sub(s.f_ffree)),
-            )
+            (Some(s.f_files), Some(s.f_files.saturating_sub(s.f_ffree)))
         } else {
             (None, None)
         };
@@ -587,7 +616,13 @@ pub fn parse_proc_net_wireless(content: &str) -> HashMap<String, WifiInfo> {
         }
         let quality = cols[1].trim_end_matches('.').parse::<i32>().unwrap_or(0);
         let signal_dbm = cols[2].trim_end_matches('.').parse::<i32>().unwrap_or(0);
-        map.insert(name, WifiInfo { quality, signal_dbm });
+        map.insert(
+            name,
+            WifiInfo {
+                quality,
+                signal_dbm,
+            },
+        );
     }
     map
 }
@@ -605,18 +640,24 @@ extern "C" {
 pub fn clk_tck() -> u64 {
     static TCK: OnceLock<u64> = OnceLock::new();
     *TCK.get_or_init(|| {
-        // _SC_CLK_TCK = 2 on Linux
         let v = unsafe { sysconf(2) };
-        if v > 0 { v as u64 } else { 100 }
+        if v > 0 {
+            v as u64
+        } else {
+            100
+        }
     })
 }
 
 pub fn page_size() -> u64 {
     static PAGE: OnceLock<u64> = OnceLock::new();
     *PAGE.get_or_init(|| {
-        // _SC_PAGESIZE = 30 on Linux
         let v = unsafe { sysconf(30) };
-        if v > 0 { v as u64 } else { 4096 }
+        if v > 0 {
+            v as u64
+        } else {
+            4096
+        }
     })
 }
 
@@ -861,7 +902,9 @@ pub fn scan_processes() -> Vec<ScannedProcess> {
     result
 }
 
-pub fn read_process_single(pid: Pid) -> Option<(u32, ProcPidStat, String, Option<String>, Vec<String>)> {
+pub type SingleProcessData = (u32, ProcPidStat, String, Option<String>, Vec<String>);
+
+pub fn read_process_single(pid: Pid) -> Option<SingleProcessData> {
     let proc_dir = format!("/proc/{}", pid);
     let stat_str = fs::read_to_string(format!("{}/stat", proc_dir)).ok()?;
     let stat = parse_proc_pid_stat(&stat_str, page_size())?;
@@ -1054,10 +1097,9 @@ btime 1700000000
         assert_eq!(c1.len(), 2);
         assert_eq!(c2.len(), 2);
 
-        // total_delta = 100, idle_delta = 25 -> 75.0%
         let global_pct = g2.usage_percent(&g1);
         assert!((global_pct - 75.0).abs() < 0.01);
-        // core0: total_delta = 70, active = 50 -> 71.43%
+
         let c0_pct = c2[0].usage_percent(&c1[0]);
         assert!((c0_pct - 71.428).abs() < 0.1);
     }
@@ -1091,7 +1133,10 @@ SwapFree:        3072000 kB
         assert_eq!(parse_uptime("3661.84 14000.12"), 3661);
 
         let os_rel = "NAME=\"Ubuntu\"\nVERSION=\"24.04 LTS\"\nPRETTY_NAME=\"Ubuntu 24.04.1 LTS\"\n";
-        assert_eq!(parse_os_release(os_rel).as_deref(), Some("Ubuntu 24.04.1 LTS"));
+        assert_eq!(
+            parse_os_release(os_rel).as_deref(),
+            Some("Ubuntu 24.04.1 LTS")
+        );
     }
 
     #[test]
@@ -1271,9 +1316,9 @@ Swap:               1024 kB
             compute_disk_io_metrics(&m2["nvme0n1"], &m1["nvme0n1"], 1.0);
         assert_eq!(r_rate, 2000 * 512);
         assert_eq!(w_rate, 4000 * 512);
-        // 100 total IOs, 500ms total wait -> 5.0 ms await
+
         assert!((await_ms - 5.0).abs() < 0.01);
-        // 400ms io_time in 1000ms -> 40.0% busy
+
         assert!((busy_pct - 40.0).abs() < 0.01);
     }
 

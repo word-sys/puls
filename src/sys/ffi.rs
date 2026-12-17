@@ -11,7 +11,7 @@ use crate::utils::format_timestamp;
 const PRIO_PROCESS: i32 = 0;
 const UTMP_RECORD_SIZE: usize = 384;
 const UTMP_USER_PROCESS: i16 = 7;
-const CPU_SET_WORDS: usize = 16; // 1024 logical CPUs
+const CPU_SET_WORDS: usize = 16;
 const IOPRIO_WHO_PROCESS: c_int = 1;
 
 #[cfg(target_arch = "x86_64")]
@@ -207,8 +207,11 @@ pub fn set_hostname_native(new_hostname: &str) -> Result<(), String> {
     if ret != 0 {
         return Err(io::Error::last_os_error().to_string());
     }
-    atomic_write_file(Path::new("/etc/hostname"), format!("{}\n", trimmed).as_bytes())
-        .map_err(|e| format!("Failed writing /etc/hostname: {}", e))?;
+    atomic_write_file(
+        Path::new("/etc/hostname"),
+        format!("{}\n", trimmed).as_bytes(),
+    )
+    .map_err(|e| format!("Failed writing /etc/hostname: {}", e))?;
     Ok(())
 }
 
@@ -270,7 +273,11 @@ pub fn atomic_write_file(path: &Path, content: &[u8]) -> Result<(), String> {
         .map_err(|e| format!("Failed creating temp file {}: {}", tmp_path.display(), e))?;
     if let Err(e) = file.write_all(content).and_then(|_| file.sync_all()) {
         let _ = fs::remove_file(&tmp_path);
-        return Err(format!("Failed writing temp file {}: {}", tmp_path.display(), e));
+        return Err(format!(
+            "Failed writing temp file {}: {}",
+            tmp_path.display(),
+            e
+        ));
     }
     drop(file);
 
@@ -289,8 +296,6 @@ fn c_str_from_bytes(buf: &[u8]) -> String {
     String::from_utf8_lossy(&buf[..end]).into_owned()
 }
 
-// Linux x86_64/aarch64 struct utmp layout (384 bytes):
-// 0..2 ut_type, 8..40 ut_line, 44..76 ut_user, 76..332 ut_host, 340..344 ut_tv.tv_sec
 pub fn parse_utmp_bytes(data: &[u8]) -> Vec<UserSessionInfo> {
     let mut sessions = Vec::new();
     for chunk in data.chunks_exact(UTMP_RECORD_SIZE) {
