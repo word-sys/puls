@@ -6,8 +6,16 @@ fn populated_state() -> crate::types::AppState {
     state.dynamic_data.global_usage.mem_total = 16 * 1024 * 1024 * 1024;
     state.dynamic_data.global_usage.mem_used = 8 * 1024 * 1024 * 1024;
     for i in 0..60 {
-        state.dynamic_data.global_usage.cpu_history.push_back(20.0 + (i % 30) as f32);
-        state.dynamic_data.global_usage.mem_history.push_back(40.0 + (i % 10) as f32);
+        state
+            .dynamic_data
+            .global_usage
+            .cpu_history
+            .push_back(20.0 + (i % 30) as f32);
+        state
+            .dynamic_data
+            .global_usage
+            .mem_history
+            .push_back(40.0 + (i % 10) as f32);
     }
     state
 }
@@ -22,7 +30,8 @@ fn bench_render_frames() {
     let start = Instant::now();
     for n in 0..frames {
         state.active_tab = n % 13;
-        term.draw(|f| crate::ui::render_ui(f, &mut state, false, &translator)).unwrap();
+        term.draw(|f| crate::ui::render_ui(f, &mut state, false, &translator))
+            .unwrap();
         term.backend_mut().clear();
     }
     let per_frame = start.elapsed() / frames as u32;

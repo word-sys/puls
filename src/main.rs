@@ -3,10 +3,10 @@ mod config;
 mod error_logger;
 #[cfg(test)]
 mod hygiene_tests;
-#[cfg(test)]
-mod perf_tests;
 mod language;
 mod monitors;
+#[cfg(test)]
+mod perf_tests;
 mod snapshot;
 mod sys;
 mod system_service;
