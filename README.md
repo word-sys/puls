@@ -30,7 +30,7 @@ PULS combines high-fidelity kernel telemetry with native Linux system administra
 
 ## Architecture & Design Principles
 
-PULS v0.10.0 is built entirely on the Rust standard library and direct Linux kernel interfaces with **zero external crate dependencies**:
+PULS v0.10.1 is built entirely on the Rust standard library and direct Linux kernel interfaces with **zero external crate dependencies**:
 
 *   **Zero Dependencies (`Cargo.toml` `[dependencies]` is empty)**: Replaced `ratatui`, `crossterm`, `sysinfo`, `bollard`, `tokio`, `futures-util`, `log`, and `env_logger` with purpose-built native Linux subsystems (`Cargo.lock` reduced from 230 packages to 1).
 *   **Custom Linux Terminal Engine (`src/term/`)**: Direct `termios` raw mode, `ioctl(TIOCGWINSZ)` + `SIGWINCH` resize handling, `poll(2)` non-blocking input, UTF-8 keyboard + SGR 1006 mouse parsing, DEC Synchronized Output double-buffered cell diff rendering that preserves the terminal's own background (opt-in solid canvas via the Light theme, or `transparent_background = true` in `config.ini` to disable it), and native widgets including 2×4 Unicode Braille line charts.
@@ -114,13 +114,13 @@ The recommended portable installation uses the statically linked MUSL binary, re
 
 ```bash
 # For x86_64 (AMD64)
-wget https://github.com/word-sys/puls/releases/latest/download/puls-0.10.0-x86_64-linux-musl.tar.gz
-tar -xzf puls-0.10.0-x86_64-linux-musl.tar.gz
+wget https://github.com/word-sys/puls/releases/latest/download/puls-0.10.1-x86_64-linux-musl.tar.gz
+tar -xzf puls-0.10.1-x86_64-linux-musl.tar.gz
 sudo mv puls /usr/local/bin/puls
 
 # For aarch64 (ARM64)
-wget https://github.com/word-sys/puls/releases/latest/download/puls-0.10.0-aarch64-linux-musl.tar.gz
-tar -xzf puls-0.10.0-aarch64-linux-musl.tar.gz
+wget https://github.com/word-sys/puls/releases/latest/download/puls-0.10.1-aarch64-linux-musl.tar.gz
+tar -xzf puls-0.10.1-aarch64-linux-musl.tar.gz
 sudo mv puls /usr/local/bin/puls
 ```
 
@@ -129,12 +129,12 @@ Install the standalone `.deb` package on Debian, Ubuntu, Linux Mint, or Pop!_OS:
 
 ```bash
 # Download and install AMD64 package
-wget https://github.com/word-sys/puls/releases/latest/download/puls_0.10.0_amd64.deb
-sudo apt install ./puls_0.10.0_amd64.deb
+wget https://github.com/word-sys/puls/releases/latest/download/puls_0.10.1_amd64.deb
+sudo apt install ./puls_0.10.1_amd64.deb
 
 # For ARM64 systems
-wget https://github.com/word-sys/puls/releases/latest/download/puls_0.10.0_arm64.deb
-sudo apt install ./puls_0.10.0_arm64.deb
+wget https://github.com/word-sys/puls/releases/latest/download/puls_0.10.1_arm64.deb
+sudo apt install ./puls_0.10.1_arm64.deb
 ```
 
 If package dependencies need resolution:

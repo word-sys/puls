@@ -7,7 +7,7 @@ Security updates are applied to the latest release track and the `main` developm
 | Version | Supported |
 | ------- | --------- |
 | 0.10.x (latest) | Yes |
-| < 0.10.0 | No |
+| < 0.10.1 | No |
 
 ## Security Scope
 

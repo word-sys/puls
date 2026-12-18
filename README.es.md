@@ -30,7 +30,7 @@ PULS combina telemetría del kernel de alta fidelidad con administración nativa
 
 ## Arquitectura y Principios de Diseño
 
-PULS v0.10.0 está construido íntegramente sobre la biblioteca estándar de Rust e interfaces directas del kernel Linux con **cero dependencias externas**:
+PULS v0.10.1 está construido íntegramente sobre la biblioteca estándar de Rust e interfaces directas del kernel Linux con **cero dependencias externas**:
 
 *   **Cero Dependencias (`[dependencies]` vacío en `Cargo.toml`)**: Reemplazo total de `ratatui`, `crossterm`, `sysinfo`, `bollard`, `tokio`, `futures-util`, `log` y `env_logger` (`Cargo.lock` reducido de 230 paquetes a 1).
 *   **Motor Terminal Linux Nativo (`src/term/`)**: Modo raw `termios`, redimensionamiento `ioctl(TIOCGWINSZ)` + `SIGWINCH`, `poll(2)`, teclado UTF-8 + ratón SGR 1006, renderizador diferencial de doble búfer sincronizado conservando el fondo propio de la terminal (lienzo sólido opcional con el tema Light, o `transparent_background = true` en `config.ini` para desactivarlo) y gráficos Braille 2×4.
@@ -80,25 +80,25 @@ PULS v0.10.0 está construido íntegramente sobre la biblioteca estándar de Rus
 ### Binario Estático (Portátil)
 ```bash
 # Para x86_64 (AMD64)
-wget https://github.com/word-sys/puls/releases/latest/download/puls-0.10.0-x86_64-linux-musl.tar.gz
-tar -xzf puls-0.10.0-x86_64-linux-musl.tar.gz
+wget https://github.com/word-sys/puls/releases/latest/download/puls-0.10.1-x86_64-linux-musl.tar.gz
+tar -xzf puls-0.10.1-x86_64-linux-musl.tar.gz
 sudo mv puls /usr/local/bin/puls
 
 # Para aarch64 (ARM64)
-wget https://github.com/word-sys/puls/releases/latest/download/puls-0.10.0-aarch64-linux-musl.tar.gz
-tar -xzf puls-0.10.0-aarch64-linux-musl.tar.gz
+wget https://github.com/word-sys/puls/releases/latest/download/puls-0.10.1-aarch64-linux-musl.tar.gz
+tar -xzf puls-0.10.1-aarch64-linux-musl.tar.gz
 sudo mv puls /usr/local/bin/puls
 ```
 
 ### Paquete Debian / Ubuntu (.deb)
 ```bash
 # AMD64
-wget https://github.com/word-sys/puls/releases/latest/download/puls_0.10.0_amd64.deb
-sudo apt install ./puls_0.10.0_amd64.deb
+wget https://github.com/word-sys/puls/releases/latest/download/puls_0.10.1_amd64.deb
+sudo apt install ./puls_0.10.1_amd64.deb
 
 # ARM64
-wget https://github.com/word-sys/puls/releases/latest/download/puls_0.10.0_arm64.deb
-sudo apt install ./puls_0.10.0_arm64.deb
+wget https://github.com/word-sys/puls/releases/latest/download/puls_0.10.1_arm64.deb
+sudo apt install ./puls_0.10.1_arm64.deb
 ```
 
 ### Compilar desde el Código Fuente

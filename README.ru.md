@@ -30,7 +30,7 @@ PULS объединяет высокоточную телеметрию ядра
 
 ## Архитектура и принципы проектирования
 
-PULS v0.10.0 полностью построен на стандартной библиотеке Rust и прямых интерфейсах ядра Linux с **нулевым числом внешних зависимостей**:
+PULS v0.10.1 полностью построен на стандартной библиотеке Rust и прямых интерфейсах ядра Linux с **нулевым числом внешних зависимостей**:
 
 *   **Ноль зависимостей (`[dependencies]` в `Cargo.toml` пуст)**: Полностью заменены `ratatui`, `crossterm`, `sysinfo`, `bollard`, `tokio`, `futures-util`, `log` и `env_logger` (`Cargo.lock` сокращён с 230 пакетов до 1).
 *   **Собственный терминальный движок Linux (`src/term/`)**: Прямой raw-режим `termios`, изменение размера через `ioctl(TIOCGWINSZ)` + `SIGWINCH`, неблокирующий `poll(2)`, парсер UTF-8 клавиатуры и мыши SGR 1006, синхронизированный двойной буфер с сохранением собственного фона терминала (сплошной фон опционально через тему Light, либо `transparent_background = true` в `config.ini` для его отключения) и графики Брайля 2×4.
@@ -80,25 +80,25 @@ PULS v0.10.0 полностью построен на стандартной б�
 ### Статический бинарный файл (Портативный)
 ```bash
 # Для x86_64 (AMD64)
-wget https://github.com/word-sys/puls/releases/latest/download/puls-0.10.0-x86_64-linux-musl.tar.gz
-tar -xzf puls-0.10.0-x86_64-linux-musl.tar.gz
+wget https://github.com/word-sys/puls/releases/latest/download/puls-0.10.1-x86_64-linux-musl.tar.gz
+tar -xzf puls-0.10.1-x86_64-linux-musl.tar.gz
 sudo mv puls /usr/local/bin/puls
 
 # Для aarch64 (ARM64)
-wget https://github.com/word-sys/puls/releases/latest/download/puls-0.10.0-aarch64-linux-musl.tar.gz
-tar -xzf puls-0.10.0-aarch64-linux-musl.tar.gz
+wget https://github.com/word-sys/puls/releases/latest/download/puls-0.10.1-aarch64-linux-musl.tar.gz
+tar -xzf puls-0.10.1-aarch64-linux-musl.tar.gz
 sudo mv puls /usr/local/bin/puls
 ```
 
 ### Пакет Debian / Ubuntu (.deb)
 ```bash
 # AMD64
-wget https://github.com/word-sys/puls/releases/latest/download/puls_0.10.0_amd64.deb
-sudo apt install ./puls_0.10.0_amd64.deb
+wget https://github.com/word-sys/puls/releases/latest/download/puls_0.10.1_amd64.deb
+sudo apt install ./puls_0.10.1_amd64.deb
 
 # ARM64
-wget https://github.com/word-sys/puls/releases/latest/download/puls_0.10.0_arm64.deb
-sudo apt install ./puls_0.10.0_arm64.deb
+wget https://github.com/word-sys/puls/releases/latest/download/puls_0.10.1_arm64.deb
+sudo apt install ./puls_0.10.1_arm64.deb
 ```
 
 ### Сборка из исходного кода

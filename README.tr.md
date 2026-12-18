@@ -30,7 +30,7 @@ PULS, yüksek hassasiyetli çekirdek telemetrisini yerel Linux sistem yönetimiy
 
 ## Mimari ve Tasarım İlkeleri
 
-PULS v0.10.0, **sıfır harici paket bağımlılığı** ile tamamen Rust standart kütüphanesi ve doğrudan Linux çekirdek arayüzleri üzerine inşa edilmiştir:
+PULS v0.10.1, **sıfır harici paket bağımlılığı** ile tamamen Rust standart kütüphanesi ve doğrudan Linux çekirdek arayüzleri üzerine inşa edilmiştir:
 
 *   **Sıfır Bağımlılık (`Cargo.toml` `[dependencies]` boş)**: `ratatui`, `crossterm`, `sysinfo`, `bollard`, `tokio`, `futures-util`, `log` ve `env_logger` tamamen kaldırılarak yerel Linux alt sistemleriyle değiştirildi (`Cargo.lock` 230 paketten 1'e düştü).
 *   **Özel Linux Terminal Motoru (`src/term/`)**: Doğrudan `termios` ham modu, `ioctl(TIOCGWINSZ)` + `SIGWINCH` yeniden boyutlandırma, `poll(2)` engellemesiz girdi, UTF-8 klavye + SGR 1006 fare ayrıştırma, DEC Senkronize Çıktı destekli terminalin kendi arka planını koruyan (Light tema ile isteğe bağlı düz tuval veya `config.ini` içinde `transparent_background = true` ile kapatma) çift tamponlu hücre fark oluşturucu ve 2×4 Unicode Braille grafik bileşenleri.
@@ -114,13 +114,13 @@ PULS v0.10.0, **sıfır harici paket bağımlılığı** ile tamamen Rust standa
 
 ```bash
 # x86_64 (AMD64) için
-wget https://github.com/word-sys/puls/releases/latest/download/puls-0.10.0-x86_64-linux-musl.tar.gz
-tar -xzf puls-0.10.0-x86_64-linux-musl.tar.gz
+wget https://github.com/word-sys/puls/releases/latest/download/puls-0.10.1-x86_64-linux-musl.tar.gz
+tar -xzf puls-0.10.1-x86_64-linux-musl.tar.gz
 sudo mv puls /usr/local/bin/puls
 
 # aarch64 (ARM64) için
-wget https://github.com/word-sys/puls/releases/latest/download/puls-0.10.0-aarch64-linux-musl.tar.gz
-tar -xzf puls-0.10.0-aarch64-linux-musl.tar.gz
+wget https://github.com/word-sys/puls/releases/latest/download/puls-0.10.1-aarch64-linux-musl.tar.gz
+tar -xzf puls-0.10.1-aarch64-linux-musl.tar.gz
 sudo mv puls /usr/local/bin/puls
 ```
 
@@ -129,12 +129,12 @@ Debian, Ubuntu, Linux Mint veya Pop!_OS üzerine bağımsız `.deb` paketini kur
 
 ```bash
 # AMD64 paketini indirin ve kurun
-wget https://github.com/word-sys/puls/releases/latest/download/puls_0.10.0_amd64.deb
-sudo apt install ./puls_0.10.0_amd64.deb
+wget https://github.com/word-sys/puls/releases/latest/download/puls_0.10.1_amd64.deb
+sudo apt install ./puls_0.10.1_amd64.deb
 
 # ARM64 sistemleri için
-wget https://github.com/word-sys/puls/releases/latest/download/puls_0.10.0_arm64.deb
-sudo apt install ./puls_0.10.0_arm64.deb
+wget https://github.com/word-sys/puls/releases/latest/download/puls_0.10.1_arm64.deb
+sudo apt install ./puls_0.10.1_arm64.deb
 ```
 
 Paket bağımlılıklarının çözülmesi gerekirse:

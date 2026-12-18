@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file
 
+## [v0.10.1] - 2026-12-18
+
+### Changed
+- **Application Module Split**: Extracted application lifecycle, input handling, key handlers, mouse handling, navigation, settings, UI modules, and language resources into focused source modules for clearer ownership and maintainability
+- **Background Collection Wakeups**: Fixed tab-driven data collection wakeups so lazy tab changes signal the collector immediately instead of waiting for the next collection interval
+- **CI Reliability**: Added a GitHub Actions pipeline for formatting, Clippy, tests, and release builds, and corrected CI build and performance-test issues
+- **Code Quality**: Resolved Clippy warnings across input dispatch, terminal, system FFI, and package metadata while preserving the zero-dependency architecture
+
 ## [v0.10.0] - 2026-11-24
 
 ### Zero-Dependency Architecture & Native Linux Engine
