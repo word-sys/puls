@@ -48,7 +48,7 @@ unsafe extern "C" {
     fn cfmakeraw(termios_p: *mut Termios);
     fn ioctl(fd: i32, request: u64, ...) -> i32;
     fn poll(fds: *mut PollFd, nfds: u64, timeout: i32) -> i32;
-    fn read(fd: i32, buf: *mut u8, count: usize) -> isize;
+    fn read(fd: i32, buf: *mut std::ffi::c_void, count: usize) -> isize;
     fn signal(signum: i32, handler: SigHandler) -> usize;
 }
 
@@ -172,7 +172,7 @@ pub fn poll_stdin(timeout_ms: i32) -> io::Result<bool> {
 }
 
 pub fn read_stdin_bytes(buf: &mut [u8]) -> io::Result<usize> {
-    let n = unsafe { read(STDIN_FILENO, buf.as_mut_ptr(), buf.len()) };
+    let n = unsafe { read(STDIN_FILENO, buf.as_mut_ptr().cast(), buf.len()) };
     if n < 0 {
         let err = io::Error::last_os_error();
         if err.kind() == io::ErrorKind::Interrupted {

@@ -33,7 +33,7 @@ PULS kombiniert präzise Kernel-Telemetrie mit nativer Linux-Systemadministratio
 PULS v0.10.0 basiert vollständig auf der Rust-Standardbibliothek und direkten Linux-Kernel-Schnittstellen mit **null externen Crate-Abhängigkeiten**:
 
 *   **Null Abhängigkeiten (`[dependencies]` in `Cargo.toml` leer)**: `ratatui`, `crossterm`, `sysinfo`, `bollard`, `tokio`, `futures-util`, `log` und `env_logger` vollständig ersetzt (`Cargo.lock` von 230 Paketen auf 1 reduziert).
-*   **Eigene Linux-Terminal-Engine (`src/term/`)**: Direktes `termios`-Raw-Mode, `ioctl(TIOCGWINSZ)` + `SIGWINCH`, `poll(2)`, UTF-8-Tastatur- & SGR-1006-Mausparser, synchronisiertes Double-Buffered-Diff-Rendering auf tiefschwarzem Server-Canvas sowie 2×4-Unicode-Braille-Diagramme.
+*   **Eigene Linux-Terminal-Engine (`src/term/`)**: Direktes `termios`-Raw-Mode, `ioctl(TIOCGWINSZ)` + `SIGWINCH`, `poll(2)`, UTF-8-Tastatur- & SGR-1006-Mausparser, synchronisiertes Double-Buffered-Diff-Rendering mit dem eigenen Terminal-Hintergrund (optional deckender Canvas über das Light-Theme oder `transparent_background = true` in `config.ini`) sowie 2×4-Unicode-Braille-Diagramme.
 *   **Direkte Kernel- & Hardware-Telemetrie (`src/sys/`)**: Native `/proc`- und `/sys`-Parser, binärer SMBIOS-Typ-17-DMI-Decoder, binäre `utmp`/logind-Sitzungsanalyse, dynamisches NVML (`dlopen("libnvidia-ml.so.1")`), `/proc/[pid]/fdinfo` DRM-VRAM-Zuordnung und direkte Syscalls (`kill`, `setpriority`, `sethostname`, `sched_setaffinity`, `ioprio_set`).
 *   **Nativer Container-Client**: Eigener HTTP/1.1- & JSON-Client über Unix-Domain-Sockets mit Cgroup-v2-Fast-Path für Docker und Rootless-Podman.
 *   **Transaktionaler Boot- & `sysctl`-Editor**: Bearbeiten Sie GRUB, `systemd-boot`, `/etc/kernel/cmdline` und Live-`sysctl`-Parameter (`/proc/sys` -> `/etc/sysctl.d/99-puls.conf`) mit Diff-Vorschau (`u`) vor dem atomaren Speichern.
@@ -102,6 +102,8 @@ sudo apt install ./puls_0.10.0_arm64.deb
 ```
 
 ### Aus dem Quellcode kompilieren
+Voraussetzung: Rust-Toolchain 1.88+ (`rust-version` in `Cargo.toml`).
+
 ```bash
 cargo build --release --target x86_64-unknown-linux-musl
 ```

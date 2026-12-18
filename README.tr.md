@@ -33,7 +33,7 @@ PULS, yüksek hassasiyetli çekirdek telemetrisini yerel Linux sistem yönetimiy
 PULS v0.10.0, **sıfır harici paket bağımlılığı** ile tamamen Rust standart kütüphanesi ve doğrudan Linux çekirdek arayüzleri üzerine inşa edilmiştir:
 
 *   **Sıfır Bağımlılık (`Cargo.toml` `[dependencies]` boş)**: `ratatui`, `crossterm`, `sysinfo`, `bollard`, `tokio`, `futures-util`, `log` ve `env_logger` tamamen kaldırılarak yerel Linux alt sistemleriyle değiştirildi (`Cargo.lock` 230 paketten 1'e düştü).
-*   **Özel Linux Terminal Motoru (`src/term/`)**: Doğrudan `termios` ham modu, `ioctl(TIOCGWINSZ)` + `SIGWINCH` yeniden boyutlandırma, `poll(2)` engellemesiz girdi, UTF-8 klavye + SGR 1006 fare ayrıştırma, DEC Senkronize Çıktı destekli tam siyah sunucu ekranı çift tamponlu hücre fark oluşturucu ve 2×4 Unicode Braille grafik bileşenleri.
+*   **Özel Linux Terminal Motoru (`src/term/`)**: Doğrudan `termios` ham modu, `ioctl(TIOCGWINSZ)` + `SIGWINCH` yeniden boyutlandırma, `poll(2)` engellemesiz girdi, UTF-8 klavye + SGR 1006 fare ayrıştırma, DEC Senkronize Çıktı destekli terminalin kendi arka planını koruyan (Light tema ile isteğe bağlı düz tuval veya `config.ini` içinde `transparent_background = true` ile kapatma) çift tamponlu hücre fark oluşturucu ve 2×4 Unicode Braille grafik bileşenleri.
 *   **Doğrudan Çekirdek ve Donanım Telemetrisi (`src/sys/`)**: Tek geçişli `/proc` ve `/sys` ayrıştırıcıları, ikili SMBIOS Type 17 DMI bellek tablosu çözümleyici, ikili `utmp`/logind oturum okuyucu, çalışma zamanı `dlopen("libnvidia-ml.so.1")` NVML (statik `musl` uyumlu), AMD/Intel için `/proc/[pid]/fdinfo` DRM VRAM eşlemesi ve doğrudan POSIX/Linux sistem çağrıları (`kill`, `setpriority`, `sethostname`, `sched_setaffinity`, `ioprio_set`).
 *   **Yerel Konteyner İstemcisi**: Docker ve rootless Podman için Unix alan soketleri üzerinden özel HTTP/1.1 + JSON + çoklu günlük istemcisi ve Cgroup v2 hızlı telemetri yolu.
 *   **İşlemsel Yapılandırma ve Önyükleme Düzenleyici**: GRUB, `systemd-boot` (`/boot/efi/loader/loader.conf`), `/etc/kernel/cmdline` ve canlı çekirdek `sysctl` parametrelerini bellekte düzenleyin; atomik olarak diske yazmadan önce renkli fark penceresinde (`u`) inceleyin.
@@ -146,7 +146,7 @@ sudo apt --fix-broken install
 PULS **sıfır harici pakete** sahip olduğu için çevrimdışı ve kaynaktan derleme anlıktır:
 
 1. **Ön Koşullar**:
-   * Rust araç seti (1.75+ önerilir): `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`
+   * Rust araç seti (1.88+ gerekli): `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`
    * Statik derlemeler için isteğe bağlı musl araçları: `sudo apt install musl-tools` ve `rustup target add x86_64-unknown-linux-musl`
 
 2. **Derleme**:

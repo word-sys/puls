@@ -33,7 +33,7 @@ PULS combina telemetria del kernel ad alta precisione e amministrazione Linux na
 PULS v0.10.0 è basato interamente sulla libreria standard Rust e sulle interfacce dirette del kernel Linux con **zero dipendenze esterne**:
 
 *   **Zero Dipendenze (`[dependencies]` vuoto in `Cargo.toml`)**: Sostituiti completamente `ratatui`, `crossterm`, `sysinfo`, `bollard`, `tokio`, `futures-util`, `log` ed `env_logger` (`Cargo.lock` ridotto da 230 pacchetti a 1).
-*   **Motore Terminale Linux Nativo (`src/term/`)**: Modalità raw `termios`, ridimensionamento `ioctl(TIOCGWINSZ)` + `SIGWINCH`, `poll(2)`, tastiera UTF-8 + mouse SGR 1006, renderer differenziale a doppio buffer sincronizzato su sfondo nero server e grafici Braille 2×4.
+*   **Motore Terminale Linux Nativo (`src/term/`)**: Modalità raw `termios`, ridimensionamento `ioctl(TIOCGWINSZ)` + `SIGWINCH`, `poll(2)`, tastiera UTF-8 + mouse SGR 1006, renderer differenziale a doppio buffer sincronizzato preservando lo sfondo del terminale (canvas solido opzionale con il tema Light, o `transparent_background = true` in `config.ini` per disattivarlo) e grafici Braille 2×4.
 *   **Telemetria Kernel Diretta (`src/sys/`)**: Parser `/proc` e `/sys`, decodifica binaria SMBIOS Tipo 17 DMI, sessioni `utmp`/logind, NVML dinamico (`dlopen("libnvidia-ml.so.1")`), VRAM DRM per PID e chiamate di sistema dirette (`kill`, `setpriority`, `sethostname`, `sched_setaffinity`, `ioprio_set`).
 *   **Client Container Nativo**: Client HTTP/1.1 + JSON su socket Unix con percorso rapido Cgroup v2 per Docker e Podman rootless.
 *   **Editor Transazionale di Avvio e `sysctl`**: Modifica GRUB, `systemd-boot`, `/etc/kernel/cmdline` e parametri `sysctl` in memoria (`/proc/sys` -> `/etc/sysctl.d/99-puls.conf`) con anteprima diff (`u`) prima del salvataggio atomico.
@@ -102,6 +102,8 @@ sudo apt install ./puls_0.10.0_arm64.deb
 ```
 
 ### Compilazione dai Sorgenti
+Prerequisito: toolchain Rust 1.88+ (`rust-version` in `Cargo.toml`).
+
 ```bash
 cargo build --release --target x86_64-unknown-linux-musl
 ```

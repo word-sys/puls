@@ -146,7 +146,7 @@ sudo apt --fix-broken install
 Because PULS has **zero external crates**, offline and source builds are instant and require no crate downloads:
 
 1. **Prerequisites**:
-   * Rust toolchain (1.75+ recommended): `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`
+   * Rust toolchain (1.88+ required): `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`
    * Optional musl tools for static builds: `sudo apt install musl-tools` and `rustup target add x86_64-unknown-linux-musl`
 
 2. **Compilation**:

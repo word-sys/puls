@@ -298,7 +298,8 @@ fn c_str_from_bytes(buf: &[u8]) -> String {
 
 pub fn parse_utmp_bytes(data: &[u8]) -> Vec<UserSessionInfo> {
     let mut sessions = Vec::new();
-    for chunk in data.chunks_exact(UTMP_RECORD_SIZE) {
+    let (records, _) = data.as_chunks::<UTMP_RECORD_SIZE>();
+    for chunk in records {
         let ut_type = i16::from_ne_bytes([chunk[0], chunk[1]]);
         if ut_type != UTMP_USER_PROCESS {
             continue;

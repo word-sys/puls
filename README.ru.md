@@ -33,7 +33,7 @@ PULS объединяет высокоточную телеметрию ядра
 PULS v0.10.0 полностью построен на стандартной библиотеке Rust и прямых интерфейсах ядра Linux с **нулевым числом внешних зависимостей**:
 
 *   **Ноль зависимостей (`[dependencies]` в `Cargo.toml` пуст)**: Полностью заменены `ratatui`, `crossterm`, `sysinfo`, `bollard`, `tokio`, `futures-util`, `log` и `env_logger` (`Cargo.lock` сокращён с 230 пакетов до 1).
-*   **Собственный терминальный движок Linux (`src/term/`)**: Прямой raw-режим `termios`, изменение размера через `ioctl(TIOCGWINSZ)` + `SIGWINCH`, неблокирующий `poll(2)`, парсер UTF-8 клавиатуры и мыши SGR 1006, синхронизированный двойной буфер на чёрном серверном фоне и графики Брайля 2×4.
+*   **Собственный терминальный движок Linux (`src/term/`)**: Прямой raw-режим `termios`, изменение размера через `ioctl(TIOCGWINSZ)` + `SIGWINCH`, неблокирующий `poll(2)`, парсер UTF-8 клавиатуры и мыши SGR 1006, синхронизированный двойной буфер с сохранением собственного фона терминала (сплошной фон опционально через тему Light, либо `transparent_background = true` в `config.ini` для его отключения) и графики Брайля 2×4.
 *   **Прямая телеметрия ядра и железа (`src/sys/`)**: Парсеры `/proc` и `/sys`, декодер SMBIOS Type 17 DMI, чтение сессий `utmp`/logind, динамический NVML (`dlopen("libnvidia-ml.so.1")`), VRAM по PID через `/proc/[pid]/fdinfo` и прямые системные вызовы (`kill`, `setpriority`, `sethostname`, `sched_setaffinity`, `ioprio_set`).
 *   **Нативный клиент контейнеров**: Собственный HTTP/1.1 + JSON клиент через Unix-сокеты с быстрым чтением Cgroup v2 для Docker и rootless Podman.
 *   **Транзакционный редактор загрузчика и `sysctl`**: Редактирование GRUB, `systemd-boot`, `/etc/kernel/cmdline` и параметров ядра `sysctl` (`/proc/sys` -> `/etc/sysctl.d/99-puls.conf`) с проверкой diff (`u`) перед атомарной записью.
@@ -102,6 +102,8 @@ sudo apt install ./puls_0.10.0_arm64.deb
 ```
 
 ### Сборка из исходного кода
+Требование: набор инструментов Rust 1.88+ (`rust-version` в `Cargo.toml`).
+
 ```bash
 cargo build --release --target x86_64-unknown-linux-musl
 ```

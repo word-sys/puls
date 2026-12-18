@@ -33,7 +33,7 @@ PULS combine télémétrie noyau haute précision et administration Linux native
 PULS v0.10.0 repose exclusivement sur la bibliothèque standard Rust et les interfaces natives du noyau Linux avec **zéro dépendance externe** :
 
 *   **Zéro Dépendance (`[dependencies]` vide dans `Cargo.toml`)** : Remplacement complet de `ratatui`, `crossterm`, `sysinfo`, `bollard`, `tokio`, `futures-util`, `log` et `env_logger` (`Cargo.lock` réduit de 230 paquets à 1).
-*   **Moteur Terminal Linux Natif (`src/term/`)** : Mode brut `termios`, redimensionnement `ioctl(TIOCGWINSZ)` + `SIGWINCH`, entrées `poll(2)`, clavier UTF-8 + souris SGR 1006, rendu différentiel double tampon synchronisé (DEC 2026) sur fond noir serveur et graphiques Braille 2×4.
+*   **Moteur Terminal Linux Natif (`src/term/`)** : Mode brut `termios`, redimensionnement `ioctl(TIOCGWINSZ)` + `SIGWINCH`, entrées `poll(2)`, clavier UTF-8 + souris SGR 1006, rendu différentiel double tampon synchronisé (DEC 2026) en conservant le fond propre du terminal (fond opaque optionnel via le thème Light, ou `transparent_background = true` dans `config.ini` pour le désactiver) et graphiques Braille 2×4.
 *   **Télémétrie Noyau et Matérielle Directe (`src/sys/`)** : Analyseurs `/proc` et `/sys`, décodage binaire SMBIOS Type 17 DMI, sessions `utmp`/logind, NVML dynamique (`dlopen("libnvidia-ml.so.1")`), VRAM DRM par PID (`/proc/[pid]/fdinfo`) et appels système directs (`kill`, `setpriority`, `sethostname`, `sched_setaffinity`, `ioprio_set`).
 *   **Client Conteneurs Natif** : Client HTTP/1.1 + JSON sur sockets Unix avec lecture rapide Cgroup v2 pour Docker et Podman rootless.
 *   **Éditeur Transactionnel de Démarrage et `sysctl`** : Édition sécurisée en mémoire de GRUB, `systemd-boot`, `/etc/kernel/cmdline` et `sysctl` (`/proc/sys` -> `/etc/sysctl.d/99-puls.conf`) avec revue des différences (`u`) avant écriture atomique.
@@ -102,6 +102,8 @@ sudo apt install ./puls_0.10.0_arm64.deb
 ```
 
 ### Compilation depuis les Sources
+Prérequis : chaîne d'outils Rust 1.88+ (`rust-version` dans `Cargo.toml`).
+
 ```bash
 cargo build --release --target x86_64-unknown-linux-musl
 ```
