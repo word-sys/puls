@@ -7,6 +7,339 @@ pub(super) fn render_disks_tab(
     translator: &Translator,
     theme: &crate::ui::colors::ColorScheme,
 ) {
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Length(3), Constraint::Min(0)])
+        .split(area);
+    render_subtab_bar(
+        f,
+        chunks[0],
+        &[
+            " Volumes & I/O ",
+            " SMART & Health ",
+            " Pools & Mount Audit ",
+        ],
+        state.disks_subtab.min(2),
+        " Storage ",
+        " [Left/Right: Subtab | Up/Down: Scroll] ",
+        theme,
+    );
+    match state.disks_subtab {
+        1 => render_disks_smart_subtab(f, state, chunks[1], theme),
+        2 => render_disks_pools_subtab(f, state, chunks[1], theme),
+        _ => render_disks_volumes_subtab(f, state, chunks[1], translator, theme),
+    }
+}
+
+fn render_disks_smart_subtab(
+    f: &mut Frame,
+    state: &mut AppState,
+    area: Rect,
+    theme: &crate::ui::colors::ColorScheme,
+) {
+    let sh = &state.dynamic_data.deep.storage_health;
+    if sh.smart_devices.is_empty() {
+        let msg = if sh.note.is_empty() {
+            "No SMART devices loaded yet (smartctl may require root privileges)."
+        } else {
+            sh.note.as_str()
+        };
+        let p = Paragraph::new(msg)
+            .alignment(Alignment::Center)
+            .style(Style::default().fg(theme.text_secondary))
+            .block(
+                Block::default()
+                    .title(" SMART Device Health ")
+                    .borders(Borders::ALL)
+                    .border_type(BorderType::Rounded)
+                    .border_style(Style::default().fg(theme.border)),
+            );
+        f.render_widget(p, area);
+        return;
+    }
+
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Percentage(45), Constraint::Percentage(55)])
+        .split(area);
+
+    let dev_rows = sh.smart_devices.iter().map(|d| {
+        let hc = if d.health.eq_ignore_ascii_case("PASSED") || d.health.eq_ignore_ascii_case("OK") {
+            theme.success
+        } else if d.health.eq_ignore_ascii_case("Unknown") {
+            theme.text_secondary
+        } else {
+            theme.error
+        };
+        Row::new(vec![
+            Cell::from(d.device.clone()).style(Style::default().fg(theme.primary)),
+            Cell::from(truncate_string(&d.model, 28)).style(Style::default().fg(theme.text)),
+            Cell::from(d.health.clone())
+                .style(Style::default().fg(hc).add_modifier(Modifier::BOLD)),
+            Cell::from(
+                d.temp_c
+                    .map(|t| format!("{}°C", t))
+                    .unwrap_or_else(|| "N/A".to_string()),
+            )
+            .style(Style::default().fg(theme.warning)),
+            Cell::from(
+                d.power_on_hours
+                    .map(|h| format!("{}h", h))
+                    .unwrap_or_else(|| "-".to_string()),
+            )
+            .style(Style::default().fg(theme.text_secondary)),
+            Cell::from(
+                d.wear_pct
+                    .map(|w| format!("{}%", w))
+                    .unwrap_or_else(|| "-".to_string()),
+            )
+            .style(Style::default().fg(theme.accent)),
+            Cell::from(
+                d.reallocated
+                    .map(|r| r.to_string())
+                    .unwrap_or_else(|| "-".to_string()),
+            )
+            .style(Style::default().fg(if d.reallocated.unwrap_or(0) > 0 {
+                theme.error
+            } else {
+                theme.success
+            })),
+        ])
+    });
+    let dev_table = Table::new(
+        dev_rows,
+        [
+            Constraint::Length(14),
+            Constraint::Min(20),
+            Constraint::Length(10),
+            Constraint::Length(8),
+            Constraint::Length(10),
+            Constraint::Length(8),
+            Constraint::Length(12),
+        ],
+    )
+    .header(
+        Row::new(vec![
+            "Device", "Model", "Health", "Temp", "Power-On", "Wear", "Realloc",
+        ])
+        .style(
+            Style::default()
+                .fg(theme.primary)
+                .add_modifier(Modifier::BOLD),
+        ),
+    )
+    .block(
+        Block::default()
+            .title(format!(" SMART Devices ({}) ", sh.smart_devices.len()))
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(Style::default().fg(theme.border)),
+    );
+    f.render_widget(dev_table, chunks[0]);
+
+    let mut attr_rows = Vec::new();
+    for d in &sh.smart_devices {
+        for (k, v) in &d.attributes {
+            attr_rows.push(Row::new(vec![
+                Cell::from(d.device.clone()).style(Style::default().fg(theme.primary)),
+                Cell::from(k.clone()).style(Style::default().fg(theme.text)),
+                Cell::from(v.clone()).style(Style::default().fg(theme.accent)),
+            ]));
+        }
+    }
+    let total_attrs = attr_rows.len();
+    let offset = state.disks_detail_scroll.min(total_attrs.saturating_sub(1));
+    state.disks_detail_scroll = offset;
+    let vis = chunks[1].height.saturating_sub(3) as usize;
+    let visible_attrs: Vec<Row> = attr_rows
+        .into_iter()
+        .skip(offset)
+        .take(vis.max(1))
+        .collect();
+    let attr_table = Table::new(
+        visible_attrs,
+        [
+            Constraint::Length(14),
+            Constraint::Min(28),
+            Constraint::Length(20),
+        ],
+    )
+    .header(
+        Row::new(vec!["Device", "Attribute", "Raw Value"]).style(
+            Style::default()
+                .fg(theme.primary)
+                .add_modifier(Modifier::BOLD),
+        ),
+    )
+    .block(
+        Block::default()
+            .title(format!(" SMART Attributes ({}) ", total_attrs))
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(Style::default().fg(theme.border)),
+    );
+    f.render_widget(attr_table, chunks[1]);
+}
+
+fn render_disks_pools_subtab(
+    f: &mut Frame,
+    state: &mut AppState,
+    area: Rect,
+    theme: &crate::ui::colors::ColorScheme,
+) {
+    let sh = &state.dynamic_data.deep.storage_health;
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Percentage(42), Constraint::Percentage(58)])
+        .split(area);
+
+    if sh.pools.is_empty() {
+        let p = Paragraph::new("No LVM / RAID / btrfs / ZFS pools detected on this host.")
+            .alignment(Alignment::Center)
+            .style(Style::default().fg(theme.text_secondary))
+            .block(
+                Block::default()
+                    .title(" LVM / RAID / btrfs / ZFS Status ")
+                    .borders(Borders::ALL)
+                    .border_type(BorderType::Rounded)
+                    .border_style(Style::default().fg(theme.border)),
+            );
+        f.render_widget(p, chunks[0]);
+    } else {
+        let rows = sh.pools.iter().map(|p| {
+            Row::new(vec![
+                Cell::from(p.kind.clone()).style(
+                    Style::default()
+                        .fg(theme.accent)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Cell::from(p.name.clone()).style(Style::default().fg(theme.primary)),
+                Cell::from(p.state.clone()).style(Style::default().fg(theme.success)),
+                Cell::from(p.detail.clone()).style(Style::default().fg(theme.text_secondary)),
+            ])
+        });
+        let table = Table::new(
+            rows,
+            [
+                Constraint::Length(8),
+                Constraint::Length(18),
+                Constraint::Length(18),
+                Constraint::Min(24),
+            ],
+        )
+        .header(
+            Row::new(vec!["Type", "Name", "State", "Detail"]).style(
+                Style::default()
+                    .fg(theme.primary)
+                    .add_modifier(Modifier::BOLD),
+            ),
+        )
+        .block(
+            Block::default()
+                .title(format!(" Storage Pools ({}) ", sh.pools.len()))
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(Style::default().fg(theme.border)),
+        );
+        f.render_widget(table, chunks[0]);
+    }
+
+    let total_m = sh.mount_audits.len();
+    let offset = state.disks_detail_scroll.min(total_m.saturating_sub(1));
+    state.disks_detail_scroll = offset;
+    let vis = chunks[1].height.saturating_sub(3) as usize;
+    let m_rows = sh
+        .mount_audits
+        .iter()
+        .skip(offset)
+        .take(vis.max(1))
+        .map(|m| {
+            let (audit_str, audit_col) = if m.issues.is_empty() {
+                ("OK".to_string(), theme.success)
+            } else {
+                (m.issues.join(", "), theme.warning)
+            };
+            Row::new(vec![
+                Cell::from(m.mount_point.clone()).style(Style::default().fg(theme.primary)),
+                Cell::from(m.fs_type.clone()).style(Style::default().fg(theme.accent)),
+                Cell::from(audit_str).style(Style::default().fg(audit_col)),
+                Cell::from(truncate_string(&m.options, 52))
+                    .style(Style::default().fg(theme.text_secondary)),
+            ])
+        });
+    let m_table = Table::new(
+        m_rows,
+        [
+            Constraint::Length(16),
+            Constraint::Length(9),
+            Constraint::Length(28),
+            Constraint::Min(24),
+        ],
+    )
+    .header(
+        Row::new(vec!["Mount", "FS", "Audit Findings", "Options"]).style(
+            Style::default()
+                .fg(theme.primary)
+                .add_modifier(Modifier::BOLD),
+        ),
+    )
+    .block(
+        Block::default()
+            .title(format!(" Mount Options Audit ({}) ", total_m))
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(Style::default().fg(theme.border)),
+    );
+    f.render_widget(m_table, chunks[1]);
+}
+
+fn render_disks_volumes_subtab(
+    f: &mut Frame,
+    state: &mut AppState,
+    area: Rect,
+    translator: &Translator,
+    theme: &crate::ui::colors::ColorScheme,
+) {
+    let outer = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Length(3), Constraint::Min(6)])
+        .split(area);
+    let subtabs = Tabs::new(vec![
+        " Volumes & I/O ".to_string(),
+        " SMART & Health ".to_string(),
+        " Pools & Mount Audit ".to_string(),
+    ])
+    .select(state.disks_subtab.min(2))
+    .style(Style::default().fg(theme.text_secondary))
+    .highlight_style(
+        Style::default()
+            .fg(theme.highlight)
+            .bg(theme.border)
+            .add_modifier(Modifier::BOLD),
+    )
+    .divider("│")
+    .block(
+        Block::default()
+            .title(" Disks ")
+            .title(
+                crate::term::widgets::block::Title::from(" [Left/Right: Subtab] ")
+                    .alignment(Alignment::Right),
+            )
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(Style::default().fg(theme.primary)),
+    );
+    f.render_widget(subtabs, outer[0]);
+
+    if state.disks_subtab == 1 {
+        render_disks_smart_subtab(f, state, outer[1], theme);
+        return;
+    } else if state.disks_subtab == 2 {
+        render_disks_pools_subtab(f, state, outer[1], theme);
+        return;
+    }
+    let area = outer[1];
+
     let disks = &state.dynamic_data.disks;
     let card_disks = disks.len().min(3);
     let top_h = if card_disks > 0 && area.height >= 16 {

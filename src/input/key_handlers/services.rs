@@ -82,10 +82,10 @@ pub(crate) fn handle_service_nav_keys(
 ) -> Option<bool> {
     match key.code {
         KeyCode::Left if state.active_tab == 8 && state.pending_service_action.is_none() => {
-            state.services_subtab = (state.services_subtab + 2) % 3;
+            state.services_subtab = (state.services_subtab + 3) % 4;
         }
         KeyCode::Right if state.active_tab == 8 && state.pending_service_action.is_none() => {
-            state.services_subtab = (state.services_subtab + 1) % 3;
+            state.services_subtab = (state.services_subtab + 1) % 4;
         }
 
         KeyCode::Down if state.active_tab == 8 && state.pending_service_action.is_none() => {
@@ -104,13 +104,20 @@ pub(crate) fn handle_service_nav_keys(
                         state.timers_table_state.select(Some((current + 1) % len));
                     }
                 }
-                _ => {
+                2 => {
                     let len = state.boot_blame.len();
                     if len > 0 {
                         let current = state.boot_blame_table_state.selected().unwrap_or(0);
                         state
                             .boot_blame_table_state
                             .select(Some((current + 1) % len));
+                    }
+                }
+                _ => {
+                    let len = state.timers.len() + state.cron_entries.len();
+                    if len > 0 {
+                        let current = state.cron_table_state.selected().unwrap_or(0);
+                        state.cron_table_state.select(Some((current + 1) % len));
                     }
                 }
             }
@@ -139,11 +146,22 @@ pub(crate) fn handle_service_nav_keys(
                         }));
                     }
                 }
-                _ => {
+                2 => {
                     let len = state.boot_blame.len();
                     if len > 0 {
                         let current = state.boot_blame_table_state.selected().unwrap_or(0);
                         state.boot_blame_table_state.select(Some(if current == 0 {
+                            len - 1
+                        } else {
+                            current - 1
+                        }));
+                    }
+                }
+                _ => {
+                    let len = state.timers.len() + state.cron_entries.len();
+                    if len > 0 {
+                        let current = state.cron_table_state.selected().unwrap_or(0);
+                        state.cron_table_state.select(Some(if current == 0 {
                             len - 1
                         } else {
                             current - 1
@@ -172,12 +190,21 @@ pub(crate) fn handle_service_nav_keys(
                             .select(Some((current + 10).min(len - 1)));
                     }
                 }
-                _ => {
+                2 => {
                     let len = state.boot_blame.len();
                     if len > 0 {
                         let current = state.boot_blame_table_state.selected().unwrap_or(0);
                         state
                             .boot_blame_table_state
+                            .select(Some((current + 10).min(len - 1)));
+                    }
+                }
+                _ => {
+                    let len = state.timers.len() + state.cron_entries.len();
+                    if len > 0 {
+                        let current = state.cron_table_state.selected().unwrap_or(0);
+                        state
+                            .cron_table_state
                             .select(Some((current + 10).min(len - 1)));
                     }
                 }
@@ -203,12 +230,21 @@ pub(crate) fn handle_service_nav_keys(
                             .select(Some(current.saturating_sub(10)));
                     }
                 }
-                _ => {
+                2 => {
                     let len = state.boot_blame.len();
                     if len > 0 {
                         let current = state.boot_blame_table_state.selected().unwrap_or(0);
                         state
                             .boot_blame_table_state
+                            .select(Some(current.saturating_sub(10)));
+                    }
+                }
+                _ => {
+                    let len = state.timers.len() + state.cron_entries.len();
+                    if len > 0 {
+                        let current = state.cron_table_state.selected().unwrap_or(0);
+                        state
+                            .cron_table_state
                             .select(Some(current.saturating_sub(10)));
                     }
                 }

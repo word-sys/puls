@@ -472,4 +472,58 @@ mod tests {
         press(&state, KeyCode::Char('m'));
         assert_eq!(state.lock().unwrap().replay_range_start, None);
     }
+
+    #[test]
+    fn phase6_cgroups_and_subtab_keys() {
+        let state = Arc::new(Mutex::new(AppState::default()));
+        press(&state, KeyCode::BackTab);
+        assert_eq!(state.lock().unwrap().active_tab, 13);
+        press(&state, KeyCode::Tab);
+        assert_eq!(state.lock().unwrap().active_tab, 0);
+        press(&state, KeyCode::Char('\\'));
+        assert_eq!(state.lock().unwrap().active_tab, 13);
+
+        press(&state, KeyCode::Char('5'));
+        assert_eq!(state.lock().unwrap().active_tab, 4);
+        press(&state, KeyCode::Right);
+        assert_eq!(state.lock().unwrap().disks_subtab, 1);
+        press(&state, KeyCode::Right);
+        assert_eq!(state.lock().unwrap().disks_subtab, 2);
+        press(&state, KeyCode::Right);
+        assert_eq!(state.lock().unwrap().disks_subtab, 0);
+
+        press(&state, KeyCode::Char('6'));
+        press(&state, KeyCode::Right);
+        assert_eq!(state.lock().unwrap().network_subtab, 1);
+        press(&state, KeyCode::Left);
+        assert_eq!(state.lock().unwrap().network_subtab, 0);
+
+        press(&state, KeyCode::Char('8'));
+        press(&state, KeyCode::Right);
+        assert_eq!(state.lock().unwrap().system_subtab, 1);
+        press(&state, KeyCode::Char('f'));
+        assert_eq!(state.lock().unwrap().dmesg_level_filter, 1);
+        press(&state, KeyCode::Right);
+        assert_eq!(state.lock().unwrap().system_subtab, 2);
+
+        press(&state, KeyCode::Char('9'));
+        press(&state, KeyCode::Right);
+        press(&state, KeyCode::Right);
+        press(&state, KeyCode::Right);
+        assert_eq!(state.lock().unwrap().services_subtab, 3);
+        press(&state, KeyCode::Right);
+        assert_eq!(state.lock().unwrap().services_subtab, 0);
+
+        press(&state, KeyCode::Char('='));
+        press(&state, KeyCode::Right);
+        assert_eq!(state.lock().unwrap().containers_subtab, 1);
+        press(&state, KeyCode::Right);
+        assert_eq!(state.lock().unwrap().containers_subtab, 2);
+
+        press(&state, KeyCode::Char('+'));
+        press(&state, KeyCode::Right);
+        assert_eq!(state.lock().unwrap().sensors_subtab, 1);
+        press(&state, KeyCode::Right);
+        assert_eq!(state.lock().unwrap().sensors_subtab, 0);
+    }
 }

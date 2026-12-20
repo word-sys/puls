@@ -1,4 +1,5 @@
 pub mod container_monitor;
+pub mod deep_system;
 pub mod gpu_monitor;
 pub mod network_sockets;
 pub mod numa_monitor;
@@ -6,6 +7,7 @@ pub mod power_monitor;
 pub mod system_monitor;
 
 pub use container_monitor::ContainerMonitor;
+pub use deep_system::DeepSystemMonitor;
 pub use gpu_monitor::GpuMonitor;
 pub use numa_monitor::NumaMonitor;
 pub use power_monitor::PowerMonitor;
@@ -22,6 +24,7 @@ pub struct DataCollector {
     container_monitor: ContainerMonitor,
     power_monitor: PowerMonitor,
     numa_monitor: NumaMonitor,
+    deep_monitor: DeepSystemMonitor,
     config: AppConfig,
     gpu_skip_counter: u8,
     cached_gpu_util: Option<u32>,
@@ -35,6 +38,7 @@ impl DataCollector {
             container_monitor: ContainerMonitor::new(),
             power_monitor: PowerMonitor::new(),
             numa_monitor: NumaMonitor::new(),
+            deep_monitor: DeepSystemMonitor::new(),
             config,
             gpu_skip_counter: 0,
             cached_gpu_util: None,
@@ -52,10 +56,15 @@ impl DataCollector {
         tree_mode: bool,
         mut prev_global_usage: GlobalUsage,
         active_tab: usize,
+        active_subtab: usize,
     ) -> DynamicData {
         self.system_monitor.refresh_core_metrics();
 
-        let processes = if active_tab == 0 || active_tab == 1 || active_tab == 7 {
+        let need_procs = active_tab == 0
+            || active_tab == 1
+            || active_tab == 7
+            || (active_tab == 12 && active_subtab == 1);
+        let processes = if need_procs {
             let mut procs = self
                 .system_monitor
                 .update_processes(show_system_processes, filter);
@@ -108,7 +117,9 @@ impl DataCollector {
             (Vec::new(), 0, 0)
         };
 
-        let sockets = if active_tab == 5 && self.config.enable_network_monitoring {
+        let need_sockets = (active_tab == 5 || (active_tab == 7 && active_subtab == 2))
+            && self.config.enable_network_monitoring;
+        let sockets = if need_sockets {
             network_sockets::get_active_sockets()
         } else {
             Vec::new()
@@ -257,6 +268,10 @@ impl DataCollector {
             Vec::new()
         };
 
+        let deep =
+            self.deep_monitor
+                .collect_for_view(active_tab, active_subtab, &sockets, &processes);
+
         DynamicData {
             processes,
             detailed_process,
@@ -275,6 +290,7 @@ impl DataCollector {
             pressure,
             zram_devices,
             docker_error,
+            deep,
         }
     }
 
@@ -369,6 +385,7 @@ impl DataCollector {
             false,
             false,
             prev_global_usage,
+            0,
             0,
         );
         data.disks = self.system_monitor.collect_disk_metrics(true).0;

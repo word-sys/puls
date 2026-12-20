@@ -155,7 +155,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         state.language = config.language;
         state.current_theme = config.theme;
         state.system_info = system_info;
-        state.active_tab = config.default_tab.min(12);
+        state.active_tab = config.default_tab.min(13);
         state.process_tree_mode = config.process_tree_view;
         state.temp_unit_fahrenheit = config.temp_unit_fahrenheit;
         state.default_tab = config.default_tab;
@@ -301,7 +301,7 @@ mod tests {
         modify_setting(&mut state, -1);
         assert_eq!(state.default_tab, 0);
         modify_setting(&mut state, -1);
-        assert_eq!(state.default_tab, 12);
+        assert_eq!(state.default_tab, 13);
 
         state.settings_selected_idx = 4;
         state.process_tree_mode = false;

@@ -32,13 +32,18 @@ pub(super) fn render_services_tab(
             .t("services.subtab_timers")
             .replacen("{}", &timers_count.to_string(), 1);
     let subtab_3 = format!("Boot Blame ({})", blame_count);
+    let subtab_4 = format!(
+        "Calendar & Cron ({})",
+        timers_count + state.cron_entries.len()
+    );
     let subtab_titles = vec![
         format!(" {} ", subtab_1),
         format!(" {} ", subtab_2),
         format!(" {} ", subtab_3),
+        format!(" {} ", subtab_4),
     ];
     let tabs = Tabs::new(subtab_titles)
-        .select(state.services_subtab.min(2))
+        .select(state.services_subtab.min(3))
         .style(Style::default().fg(theme.text_secondary))
         .highlight_style(
             Style::default()
@@ -322,7 +327,7 @@ pub(super) fn render_services_tab(
         );
 
         f.render_stateful_widget(table, chunks[1], &mut state.timers_table_state);
-    } else {
+    } else if state.services_subtab == 2 {
         let blame = &state.boot_blame;
         if blame.is_empty() {
             let paragraph =
@@ -396,5 +401,69 @@ pub(super) fn render_services_tab(
         );
 
         f.render_stateful_widget(table, chunks[1], &mut state.boot_blame_table_state);
+    } else {
+        let mut rows = Vec::new();
+        for t in &state.timers {
+            rows.push(Row::new(vec![
+                Cell::from("timer").style(Style::default().fg(theme.accent)),
+                Cell::from(t.next.clone()).style(Style::default().fg(theme.success)),
+                Cell::from(t.left.clone()).style(Style::default().fg(theme.highlight)),
+                Cell::from(t.unit.clone()).style(Style::default().fg(theme.primary)),
+            ]));
+        }
+        for c in &state.cron_entries {
+            rows.push(Row::new(vec![
+                Cell::from(truncate_string(&c.source, 14))
+                    .style(Style::default().fg(theme.warning)),
+                Cell::from(c.schedule.clone()).style(Style::default().fg(theme.text)),
+                Cell::from(c.user.clone()).style(Style::default().fg(theme.text_secondary)),
+                Cell::from(c.command.clone()).style(Style::default().fg(theme.text)),
+            ]));
+        }
+        if rows.is_empty() {
+            let p = Paragraph::new("No systemd timers or cron entries detected.")
+                .alignment(Alignment::Center)
+                .style(Style::default().fg(theme.text_secondary))
+                .block(
+                    Block::default()
+                        .title(" Calendar & Cron ")
+                        .borders(Borders::ALL)
+                        .border_type(BorderType::Rounded)
+                        .border_style(Style::default().fg(theme.border)),
+                );
+            f.render_widget(p, chunks[1]);
+            return;
+        }
+        let total = rows.len();
+        let table = Table::new(
+            rows,
+            [
+                Constraint::Length(15),
+                Constraint::Length(24),
+                Constraint::Length(14),
+                Constraint::Min(30),
+            ],
+        )
+        .header(
+            Row::new(["Source", "Schedule / Next", "User / Left", "Unit / Command"]).style(
+                Style::default()
+                    .fg(theme.primary)
+                    .add_modifier(Modifier::BOLD),
+            ),
+        )
+        .highlight_style(
+            Style::default()
+                .bg(theme.border)
+                .fg(theme.highlight)
+                .add_modifier(Modifier::BOLD),
+        )
+        .block(
+            Block::default()
+                .title(format!(" Calendar & Cron ({}) ", total))
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(Style::default().fg(theme.border)),
+        );
+        f.render_stateful_widget(table, chunks[1], &mut state.cron_table_state);
     }
 }

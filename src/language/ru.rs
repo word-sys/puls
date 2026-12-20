@@ -15,6 +15,12 @@ pub(super) fn dict() -> HashMap<&'static str, &'static str> {
     map.insert("tab.config", "-:Конфиг");
     map.insert("tab.containers", "=:Контейнеры");
     map.insert("tab.sensors", "+:Датчики");
+    map.insert("tab.cgroups", "\\:Cgroups");
+    map.insert("title.cgroups", "Срезы cgroup v2");
+    map.insert(
+        "help.cgroups",
+        "q: Выход | Вверх/Вниз/PgUp/PgDn: Прокрутка | Клик: Сортировка",
+    );
     map.insert("title.config", "Конфигурация");
     map.insert(
         "title.puls",

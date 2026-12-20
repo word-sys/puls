@@ -23,22 +23,80 @@ pub(super) fn render_network_tab(
         return;
     }
 
+    let outer = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Length(3), Constraint::Min(6)])
+        .split(area);
+    let subtabs = Tabs::new(vec![
+        " Interfaces & Sockets ".to_string(),
+        " Routes, DNS & Latency ".to_string(),
+        " Per-Process Bandwidth ".to_string(),
+    ])
+    .select(state.network_subtab.min(2))
+    .style(Style::default().fg(theme.text_secondary))
+    .highlight_style(
+        Style::default()
+            .fg(theme.highlight)
+            .bg(theme.border)
+            .add_modifier(Modifier::BOLD),
+    )
+    .divider("│")
+    .block(
+        Block::default()
+            .title(" Network ")
+            .title(
+                crate::term::widgets::block::Title::from(" [Left/Right: Subtab] ")
+                    .alignment(Alignment::Right),
+            )
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(Style::default().fg(theme.primary)),
+    );
+    f.render_widget(subtabs, outer[0]);
+
+    if state.network_subtab == 1 {
+        render_network_routes_dns_subtab(f, state, outer[1], theme);
+        return;
+    } else if state.network_subtab == 2 {
+        render_network_proc_bw_subtab(f, state, outer[1], theme);
+        return;
+    }
+    let area = outer[1];
+
     let networks = &state.dynamic_data.networks;
     let iface_height = ((networks.len() as u16) + 4).clamp(5, 9);
     let show_filter_bar = state.editing_filter || !state.socket_filter.is_empty();
+    let show_hist = !state.net_iface_history.is_empty() && area.height >= 20;
     let chunks = if show_filter_bar {
         Layout::default()
             .direction(Direction::Vertical)
-            .constraints([
-                Constraint::Length(iface_height),
-                Constraint::Length(3),
-                Constraint::Min(6),
-            ])
+            .constraints(if show_hist {
+                vec![
+                    Constraint::Length(iface_height),
+                    Constraint::Length(4),
+                    Constraint::Length(3),
+                    Constraint::Min(6),
+                ]
+            } else {
+                vec![
+                    Constraint::Length(iface_height),
+                    Constraint::Length(3),
+                    Constraint::Min(6),
+                ]
+            })
             .split(area)
     } else {
         Layout::default()
             .direction(Direction::Vertical)
-            .constraints([Constraint::Length(iface_height), Constraint::Min(6)])
+            .constraints(if show_hist {
+                vec![
+                    Constraint::Length(iface_height),
+                    Constraint::Length(4),
+                    Constraint::Min(6),
+                ]
+            } else {
+                vec![Constraint::Length(iface_height), Constraint::Min(6)]
+            })
             .split(area)
     };
 
@@ -195,7 +253,55 @@ pub(super) fn render_network_tab(
         net_len,
     );
 
-    let socket_area = if show_filter_bar {
+    let (filter_chunk, socket_area) = if show_hist {
+        let primary_iface = sorted_nets
+            .iter()
+            .find(|n| n.is_up && n.name != "lo")
+            .or_else(|| sorted_nets.first())
+            .map(|n| n.name.clone())
+            .unwrap_or_default();
+        if let Some((rx_hist, tx_hist)) = state.net_iface_history.get(&primary_iface) {
+            let half = Layout::default()
+                .direction(Direction::Horizontal)
+                .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
+                .split(chunks[1]);
+            let rx_data: Vec<u64> = rx_hist.iter().copied().collect();
+            let tx_data: Vec<u64> = tx_hist.iter().copied().collect();
+            let rx_block = Block::default()
+                .title(format!(" {} RX History ", primary_iface))
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(Style::default().fg(theme.border));
+            let rx_inner = rx_block.inner(half[0]);
+            f.render_widget(rx_block, half[0]);
+            let rx_sp = Sparkline::default()
+                .data(&rx_data)
+                .style(Style::default().fg(theme.success));
+            let tx_block = Block::default()
+                .title(format!(" {} TX History ", primary_iface))
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(Style::default().fg(theme.border));
+            let tx_inner = tx_block.inner(half[1]);
+            f.render_widget(tx_block, half[1]);
+            let tx_sp = Sparkline::default()
+                .data(&tx_data)
+                .style(Style::default().fg(theme.accent));
+            f.render_widget(rx_sp, rx_inner);
+            f.render_widget(tx_sp, tx_inner);
+        }
+        if show_filter_bar {
+            (Some(chunks[2]), chunks[3])
+        } else {
+            (None, chunks[2])
+        }
+    } else if show_filter_bar {
+        (Some(chunks[1]), chunks[2])
+    } else {
+        (None, chunks[1])
+    };
+
+    if let Some(f_area) = filter_chunk {
         let prompt = if state.editing_filter {
             format!("{}█", state.edit_buffer)
         } else {
@@ -220,11 +326,8 @@ pub(super) fn render_network_tab(
                         theme.border
                     })),
             );
-        f.render_widget(filter_widget, chunks[1]);
-        chunks[2]
-    } else {
-        chunks[1]
-    };
+        f.render_widget(filter_widget, f_area);
+    }
 
     let mut filtered_sockets = crate::monitors::network_sockets::filter_sockets(
         &state.dynamic_data.sockets,
@@ -451,4 +554,199 @@ pub(super) fn render_network_tab(
         scroll_start,
         total_sockets,
     );
+}
+
+fn render_network_routes_dns_subtab(
+    f: &mut Frame,
+    state: &mut AppState,
+    area: Rect,
+    theme: &crate::ui::colors::ColorScheme,
+) {
+    let nd = &state.dynamic_data.deep.network_deep;
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Length(5), Constraint::Min(6)])
+        .split(area);
+
+    let dns_str = if nd.dns_servers.is_empty() {
+        "-".to_string()
+    } else {
+        nd.dns_servers.join(", ")
+    };
+    let search_str = if nd.search_domains.is_empty() {
+        "-".to_string()
+    } else {
+        nd.search_domains.join(", ")
+    };
+    let gw_str = nd.gateway_ip.as_deref().unwrap_or("-");
+    let rtt_str = nd
+        .gateway_rtt_ms
+        .map(|ms| format!("{:.2} ms", ms))
+        .unwrap_or_else(|| "N/A".to_string());
+    let info_lines = vec![
+        Line::from(vec![
+            Span::styled(
+                " DNS Servers:    ",
+                Style::default()
+                    .fg(theme.primary)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(dns_str, Style::default().fg(theme.text)),
+        ]),
+        Line::from(vec![
+            Span::styled(
+                " Search Domains: ",
+                Style::default()
+                    .fg(theme.primary)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(search_str, Style::default().fg(theme.text_secondary)),
+        ]),
+        Line::from(vec![
+            Span::styled(
+                " Default Gateway:",
+                Style::default()
+                    .fg(theme.primary)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(
+                format!(" {}   RTT: {}", gw_str, rtt_str),
+                Style::default().fg(theme.success),
+            ),
+        ]),
+    ];
+    let top_box = Paragraph::new(info_lines).block(
+        Block::default()
+            .title(" DNS & Gateway Latency ")
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(Style::default().fg(theme.border)),
+    );
+    f.render_widget(top_box, chunks[0]);
+
+    let total = nd.routes.len();
+    let offset = state.network_deep_scroll.min(total.saturating_sub(1));
+    state.network_deep_scroll = offset;
+    let visible = chunks[1].height.saturating_sub(3) as usize;
+    let rows = nd.routes.iter().skip(offset).take(visible.max(1)).map(|r| {
+        Row::new(vec![
+            Cell::from(r.iface.clone()).style(Style::default().fg(theme.primary)),
+            Cell::from(r.destination.clone()).style(Style::default().fg(theme.text)),
+            Cell::from(r.gateway.clone()).style(Style::default().fg(theme.accent)),
+            Cell::from(r.mask.clone()).style(Style::default().fg(theme.text_secondary)),
+            Cell::from(r.flags.clone()).style(Style::default().fg(theme.highlight)),
+            Cell::from(r.metric.to_string()).style(Style::default().fg(theme.text_secondary)),
+        ])
+    });
+    let table = Table::new(
+        rows,
+        [
+            Constraint::Length(14),
+            Constraint::Length(18),
+            Constraint::Length(18),
+            Constraint::Length(18),
+            Constraint::Length(8),
+            Constraint::Min(8),
+        ],
+    )
+    .header(
+        Row::new([
+            "Interface",
+            "Destination",
+            "Gateway",
+            "Netmask",
+            "Flags",
+            "Metric",
+        ])
+        .style(
+            Style::default()
+                .fg(theme.primary)
+                .add_modifier(Modifier::BOLD),
+        ),
+    )
+    .block(
+        Block::default()
+            .title(format!(" Routing Table ({}) [Up/Down: Scroll] ", total))
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(Style::default().fg(theme.border)),
+    );
+    f.render_widget(table, chunks[1]);
+}
+
+fn render_network_proc_bw_subtab(
+    f: &mut Frame,
+    state: &mut AppState,
+    area: Rect,
+    theme: &crate::ui::colors::ColorScheme,
+) {
+    let list = &state.dynamic_data.deep.network_deep.proc_net_bw;
+    if list.is_empty() {
+        let p = Paragraph::new(
+            "No per-process socket attribution visible (some /proc/<pid>/fd links require root).",
+        )
+        .alignment(Alignment::Center)
+        .style(Style::default().fg(theme.text_secondary))
+        .block(
+            Block::default()
+                .title(" Per-Process Network Attribution ")
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(Style::default().fg(theme.border)),
+        );
+        f.render_widget(p, area);
+        return;
+    }
+    let total = list.len();
+    let offset = state.network_deep_scroll.min(total.saturating_sub(1));
+    state.network_deep_scroll = offset;
+    let visible = area.height.saturating_sub(3) as usize;
+    let rows = list.iter().skip(offset).take(visible.max(1)).map(|e| {
+        Row::new(vec![
+            Cell::from(e.pid.to_string()).style(Style::default().fg(theme.text_secondary)),
+            Cell::from(truncate_string(&e.name, 26)).style(Style::default().fg(theme.primary)),
+            Cell::from(e.conn_count.to_string()).style(Style::default().fg(theme.highlight)),
+            Cell::from(format!("{:.2}/s", e.conn_rate_per_s))
+                .style(Style::default().fg(theme.accent)),
+            Cell::from(format_rate(e.rx_bytes_s)).style(Style::default().fg(theme.success)),
+            Cell::from(format_rate(e.tx_bytes_s)).style(Style::default().fg(theme.warning)),
+        ])
+    });
+    let table = Table::new(
+        rows,
+        [
+            Constraint::Length(9),
+            Constraint::Min(22),
+            Constraint::Length(10),
+            Constraint::Length(12),
+            Constraint::Length(14),
+            Constraint::Length(14),
+        ],
+    )
+    .header(
+        Row::new([
+            "PID",
+            "Process",
+            "Conns",
+            "Conn Rate",
+            "RX Queue/s",
+            "TX Queue/s",
+        ])
+        .style(
+            Style::default()
+                .fg(theme.primary)
+                .add_modifier(Modifier::BOLD),
+        ),
+    )
+    .block(
+        Block::default()
+            .title(format!(
+                " Per-Process Network & Connection Rate ({}) [Up/Down: Scroll] ",
+                total
+            ))
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(Style::default().fg(theme.border)),
+    );
+    f.render_widget(table, area);
 }

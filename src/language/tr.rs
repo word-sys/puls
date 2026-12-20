@@ -15,6 +15,12 @@ pub(super) fn dict() -> HashMap<&'static str, &'static str> {
     map.insert("tab.config", "-:Ayarlar");
     map.insert("tab.containers", "=:Konteynerler");
     map.insert("tab.sensors", "+:Sensörler");
+    map.insert("tab.cgroups", "\\:Cgroups");
+    map.insert("title.cgroups", "cgroup v2 Dilimleri");
+    map.insert(
+        "help.cgroups",
+        "q: Çıkış | Yukarı/Aşağı/PgUp/PgDn: Kaydır | Başlığa Tıkla: Sırala",
+    );
     map.insert("title.config", "Ayarlar");
     map.insert("title.puls", "PULS - Sistem İzleyici & Yönetim Aracı");
     map.insert("title.cpu", "CPU");

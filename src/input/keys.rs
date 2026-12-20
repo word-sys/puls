@@ -119,6 +119,10 @@ pub(crate) fn handle_key_event(
         return Ok(quit);
     }
 
+    if let Some(quit) = handle_deep_keys(&mut state, key) {
+        return Ok(quit);
+    }
+
     if let Some(quit) = handle_service_action_keys(&mut state, key) {
         return Ok(quit);
     }

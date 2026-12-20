@@ -100,6 +100,7 @@ pub fn build_palette_items(state: &AppState, translator: &Translator) -> Vec<Pal
         ("-", "tab.config"),
         ("=", "tab.containers"),
         ("+", "tab.sensors"),
+        ("\\", "tab.cgroups"),
     ];
     for (idx, (shortcut, key)) in tabs.iter().enumerate() {
         items.push(PaletteItem {
@@ -303,7 +304,7 @@ pub fn filter_palette_items(items: Vec<PaletteItem>, query: &str) -> Vec<Palette
 pub fn execute_palette_action(state: &mut AppState, action: PaletteAction) {
     match action {
         PaletteAction::SwitchTab(idx) => {
-            state.active_tab = idx.min(12);
+            state.active_tab = idx.min(13);
             state.selected_pid = None;
             state.network_socket_scroll = 0;
             state.cpu_cores_scroll = 0;

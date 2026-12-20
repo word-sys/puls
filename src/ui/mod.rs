@@ -48,6 +48,40 @@ mod memory;
 use self::memory::*;
 mod sensors;
 use self::sensors::*;
+mod cgroups;
+use self::cgroups::*;
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn render_subtab_bar(
+    f: &mut Frame,
+    area: Rect,
+    labels: &[&str],
+    selected: usize,
+    title: &str,
+    hint: &str,
+    theme: &crate::ui::colors::ColorScheme,
+) {
+    let titles: Vec<Line> = labels.iter().map(|l| Line::from(*l)).collect();
+    let tabs = Tabs::new(titles)
+        .select(selected.min(labels.len().saturating_sub(1)))
+        .style(Style::default().fg(theme.text_secondary))
+        .highlight_style(
+            Style::default()
+                .fg(theme.highlight)
+                .bg(theme.border)
+                .add_modifier(Modifier::BOLD),
+        )
+        .divider("│")
+        .block(
+            Block::default()
+                .title(title)
+                .title(crate::term::widgets::block::Title::from(hint).alignment(Alignment::Right))
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(Style::default().fg(theme.primary)),
+        );
+    f.render_widget(tabs, area);
+}
 
 fn format_psi_total(us: u64) -> String {
     if us >= 1_000_000 {
@@ -237,6 +271,7 @@ pub fn render_ui(f: &mut Frame, state: &mut AppState, is_safe_mode: bool, transl
         10 => render_config_tab(f, state, main_layout.content_area, translator, theme),
         11 => render_containers_tab(f, state, main_layout.content_area, translator, theme),
         12 => render_sensors_tab(f, state, main_layout.content_area, translator, theme),
+        13 => render_cgroups_tab(f, state, main_layout.content_area, translator, theme),
         _ => {}
     }
 
@@ -344,6 +379,7 @@ pub fn get_tab_at_column(col: u16, translator: &Translator) -> Option<usize> {
         "tab.config",
         "tab.containers",
         "tab.sensors",
+        "tab.cgroups",
     ];
     let mut current_x = 1u16;
     for (i, &key) in tab_keys.iter().enumerate() {
@@ -718,5 +754,262 @@ mod tests {
         assert!(modal_out.contains("leak_proc"));
         assert!(!modal_out.contains("\x1b[40m"));
         assert!(!modal_out.contains("\x1b[48;2;0;0;0m"));
+    }
+
+    #[test]
+    fn test_phase6_cgroups_and_subtabs_render_no_black_bg() {
+        let mut term = crate::term::Terminal::new(Vec::<u8>::new()).unwrap();
+        let translator = crate::language::Translator::new(crate::language::Language::English);
+        let mut state = AppState::default();
+        state.dynamic_data.deep.cgroup_v2_available = true;
+        state
+            .dynamic_data
+            .deep
+            .cgroups
+            .push(crate::types::CgroupSliceInfo {
+                path: "/system.slice".to_string(),
+                name: "system.slice".to_string(),
+                cpu_pct: 12.5,
+                cpu_period_us: 100_000,
+                nr_throttled: 3,
+                throttled_usec: 5000,
+                mem_current: 256 * 1024 * 1024,
+                mem_max: Some(1024 * 1024 * 1024),
+                io_read_bytes: 4096,
+                io_write_bytes: 8192,
+                pids_current: 42,
+                pids_max: Some(512),
+                ..Default::default()
+            });
+        state.dynamic_data.deep.kernel_taint_mask = 1;
+        state.dynamic_data.deep.kernel_taint_flags = vec!["PROPRIETARY_MODULE".to_string()];
+        state
+            .dynamic_data
+            .deep
+            .kernel_modules
+            .push(crate::types::KernelModuleInfo {
+                name: "ext4".to_string(),
+                size_bytes: 1024 * 1024,
+                instances: 1,
+                used_by: "-".to_string(),
+                state: "Live".to_string(),
+            });
+        state
+            .dynamic_data
+            .deep
+            .dmesg
+            .push(crate::types::DmesgEntry {
+                level: "WARN".to_string(),
+                timestamp: "12:00:00".to_string(),
+                message: "test kernel warn".to_string(),
+            });
+        state.dynamic_data.deep.security.selinux_status = "Disabled".to_string();
+        state.dynamic_data.deep.security.apparmor_status = "Enabled (10 profiles)".to_string();
+        state.dynamic_data.deep.firewall.backend = "nftables".to_string();
+        state
+            .dynamic_data
+            .deep
+            .firewall
+            .rules
+            .push(crate::types::FirewallRule {
+                table: "inet filter".to_string(),
+                chain: "input".to_string(),
+                packets: 42,
+                bytes: 4096,
+                summary: "tcp dport 22 accept".to_string(),
+            });
+        state
+            .dynamic_data
+            .deep
+            .storage_health
+            .smart_devices
+            .push(crate::types::SmartDeviceInfo {
+                device: "/dev/nvme0n1".to_string(),
+                model: "Samsung 980".to_string(),
+                health: "PASSED".to_string(),
+                temp_c: Some(36),
+                power_on_hours: Some(120),
+                wear_pct: Some(2),
+                reallocated: Some(0),
+                attributes: vec![("Temp".to_string(), "36".to_string())],
+            });
+        state
+            .dynamic_data
+            .deep
+            .storage_health
+            .pools
+            .push(crate::types::StoragePoolInfo {
+                kind: "RAID".to_string(),
+                name: "md0".to_string(),
+                state: "[UU]".to_string(),
+                detail: "active raid1".to_string(),
+            });
+        state
+            .dynamic_data
+            .deep
+            .storage_health
+            .mount_audits
+            .push(crate::types::MountAuditEntry {
+                mount_point: "/tmp".to_string(),
+                fs_type: "tmpfs".to_string(),
+                options: "rw".to_string(),
+                issues: vec!["missing noexec".to_string()],
+            });
+        state
+            .dynamic_data
+            .networks
+            .push(crate::types::DetailedNetInfo {
+                name: "eth0".to_string(),
+                is_up: true,
+                down_rate: 1024,
+                up_rate: 512,
+                ..Default::default()
+            });
+        state.net_iface_history.insert(
+            "eth0".to_string(),
+            (
+                vec![10, 20, 30].into_iter().collect(),
+                vec![5, 10, 15].into_iter().collect(),
+            ),
+        );
+        state.dynamic_data.deep.network_deep.dns_servers = vec!["1.1.1.1".to_string()];
+        state.dynamic_data.deep.network_deep.gateway_ip = Some("192.168.1.1".to_string());
+        state.dynamic_data.deep.network_deep.gateway_rtt_ms = Some(1.5);
+        state
+            .dynamic_data
+            .deep
+            .network_deep
+            .routes
+            .push(crate::types::RouteEntry {
+                iface: "eth0".to_string(),
+                destination: "0.0.0.0".to_string(),
+                gateway: "192.168.1.1".to_string(),
+                mask: "0.0.0.0".to_string(),
+                flags: "UG".to_string(),
+                metric: 100,
+            });
+        state
+            .dynamic_data
+            .deep
+            .network_deep
+            .proc_net_bw
+            .push(crate::types::ProcNetBwEntry {
+                pid: 99,
+                name: "curl".to_string(),
+                rx_bytes_s: 2048,
+                tx_bytes_s: 512,
+                conn_count: 3,
+                conn_rate_per_s: 1.0,
+            });
+        state
+            .dynamic_data
+            .deep
+            .virt_guests
+            .push(crate::types::VirtGuestInfo {
+                hypervisor: "libvirt".to_string(),
+                name: "vm-dev".to_string(),
+                state: "running".to_string(),
+                detail: "id=1".to_string(),
+            });
+        state.dynamic_data.deep.k8s_node = crate::types::K8sNodeSnapshot {
+            available: true,
+            source: "kubelet".to_string(),
+            node_name: "node1".to_string(),
+            status: "Ready".to_string(),
+            pods: vec![crate::types::K8sPodInfo {
+                namespace: "default".to_string(),
+                name: "web-0".to_string(),
+                state: "Running".to_string(),
+                container: "nginx".to_string(),
+            }],
+            note: "ok".to_string(),
+        };
+        state.dynamic_data.deep.power_deep.rapl_watts = Some(14.5);
+        state
+            .dynamic_data
+            .deep
+            .power_deep
+            .rapl_domains
+            .push(("package-0".to_string(), 14.5));
+        state
+            .dynamic_data
+            .deep
+            .power_deep
+            .proc_energy
+            .push(crate::types::ProcEnergyEntry {
+                pid: 1,
+                name: "app".to_string(),
+                cpu_pct: 25.0,
+                est_watts: 14.5,
+            });
+        state
+            .dynamic_data
+            .deep
+            .power_deep
+            .wakeups
+            .push(crate::types::WakeupEntry {
+                pid: 1,
+                name: "app".to_string(),
+                ctxt_per_s: 420.0,
+                nonvol_per_s: 12.0,
+            });
+        state.cron_entries.push(crate::types::CronEntry {
+            source: "/etc/crontab".to_string(),
+            schedule: "0 3 * * *".to_string(),
+            user: "root".to_string(),
+            command: "/usr/local/bin/backup.sh".to_string(),
+        });
+
+        let cases = [
+            (13, 0, "/system.slice"),
+            (4, 1, "Samsung 980"),
+            (4, 2, "missing noexec"),
+            (5, 0, "eth0"),
+            (5, 1, "192.168.1.1"),
+            (5, 2, "curl"),
+            (7, 1, "test kernel warn"),
+            (7, 2, "nftables"),
+            (8, 3, "backup.sh"),
+            (11, 1, "vm-dev"),
+            (11, 2, "web-0"),
+            (12, 1, "package-0"),
+        ];
+        for (tab, sub, expected) in cases {
+            state.active_tab = tab;
+            match tab {
+                4 => state.disks_subtab = sub,
+                5 => state.network_subtab = sub,
+                7 => state.system_subtab = sub,
+                8 => state.services_subtab = sub,
+                11 => state.containers_subtab = sub,
+                12 => state.sensors_subtab = sub,
+                _ => {}
+            }
+            term.draw_at(Rect::new(0, 0, 120, 36), |f| {
+                render_ui(f, &mut state, false, &translator)
+            })
+            .unwrap();
+            let out = String::from_utf8_lossy(term.backend_mut()).to_string();
+            assert!(
+                out.contains(expected),
+                "tab {} sub {} missing {}",
+                tab,
+                sub,
+                expected
+            );
+            assert!(
+                !out.contains("\x1b[40m"),
+                "black bg on tab {} sub {}",
+                tab,
+                sub
+            );
+            assert!(
+                !out.contains("\x1b[48;2;0;0;0m"),
+                "rgb black bg on tab {} sub {}",
+                tab,
+                sub
+            );
+            term.backend_mut().clear();
+        }
     }
 }

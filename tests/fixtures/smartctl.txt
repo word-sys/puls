@@ -1,0 +1,6 @@
+Model Number: Samsung SSD 980 PRO 1TB
+SMART overall-health self-assessment test result: PASSED
+Temperature: 35 Celsius
+Percentage Used: 4%
+Power On Hours: 1,234
+  5 Reallocated_Sector_Ct   0x0033   100   100   010    Pre-fail  Always       -       0

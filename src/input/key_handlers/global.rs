@@ -337,7 +337,7 @@ pub(crate) fn handle_tab_switch_keys(
 ) -> Option<bool> {
     match key.code {
         KeyCode::Tab => {
-            state.active_tab = (state.active_tab + 1) % 13;
+            state.active_tab = (state.active_tab + 1) % 14;
             state.selected_pid = None;
             state.network_socket_scroll = 0;
             state.cpu_cores_scroll = 0;
@@ -345,7 +345,7 @@ pub(crate) fn handle_tab_switch_keys(
             state.viewing_container_logs = None;
         }
         KeyCode::BackTab => {
-            state.active_tab = (state.active_tab + 12) % 13;
+            state.active_tab = (state.active_tab + 13) % 14;
             state.selected_pid = None;
             state.network_socket_scroll = 0;
             state.cpu_cores_scroll = 0;
@@ -455,6 +455,16 @@ pub(crate) fn handle_tab_switch_keys(
                 && state.active_tab != 8 =>
         {
             state.active_tab = 12;
+            state.selected_pid = None;
+            state.network_socket_scroll = 0;
+            state.cpu_cores_scroll = 0;
+            state.pending_container_action = None;
+            state.viewing_container_logs = None;
+        }
+        KeyCode::Char('\\')
+            if state.editing_config.is_none() && state.editing_service.is_none() =>
+        {
+            state.active_tab = 13;
             state.selected_pid = None;
             state.network_socket_scroll = 0;
             state.cpu_cores_scroll = 0;

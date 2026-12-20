@@ -118,7 +118,7 @@ fn rendered_frame_never_forces_black_background() {
     let mut term = crate::term::Terminal::new(Vec::<u8>::new()).unwrap();
     let translator = crate::language::Translator::new(crate::language::Language::English);
     let mut state = crate::types::AppState::default();
-    for tab in 0..=12 {
+    for tab in 0..=13 {
         state.active_tab = tab;
         term.draw(|f| crate::ui::render_ui(f, &mut state, false, &translator))
             .unwrap();

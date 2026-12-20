@@ -7,6 +7,192 @@ pub(super) fn render_sensors_tab(
     translator: &Translator,
     theme: &crate::ui::colors::ColorScheme,
 ) {
+    let outer = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Length(3), Constraint::Min(0)])
+        .split(area);
+    render_subtab_bar(
+        f,
+        outer[0],
+        &[" Sensors & Battery ", " Power & Wake-ups "],
+        state.sensors_subtab.min(1),
+        " Sensors & Power ",
+        " [Left/Right: Subtab | Up/Down: Scroll] ",
+        theme,
+    );
+    if state.sensors_subtab == 1 {
+        render_power_wakeups_subtab(f, state, outer[1], theme);
+    } else {
+        render_sensors_main_subtab(f, state, outer[1], translator, theme);
+    }
+}
+
+fn render_power_wakeups_subtab(
+    f: &mut Frame,
+    state: &mut AppState,
+    area: Rect,
+    theme: &crate::ui::colors::ColorScheme,
+) {
+    let pd = &state.dynamic_data.deep.power_deep;
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Length(3), Constraint::Min(6)])
+        .split(area);
+    let rapl_str = if pd.rapl_domains.is_empty() {
+        "RAPL unavailable (may require read permission on /sys/class/powercap/*/energy_uj)"
+            .to_string()
+    } else {
+        pd.rapl_domains
+            .iter()
+            .map(|(n, w)| format!("{}: {:.2}W", n, w))
+            .collect::<Vec<_>>()
+            .join("  |  ")
+    };
+    let bar = Paragraph::new(format!(" RAPL Power: {} ", rapl_str))
+        .style(Style::default().fg(if pd.rapl_watts.is_some() {
+            theme.accent
+        } else {
+            theme.text_secondary
+        }))
+        .block(
+            Block::default()
+                .title(" Energy Domains ")
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(Style::default().fg(theme.border)),
+        );
+    f.render_widget(bar, chunks[0]);
+
+    let split = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Percentage(48), Constraint::Percentage(52)])
+        .split(chunks[1]);
+
+    let e_total = pd.proc_energy.len();
+    let e_off = state.sensors_detail_scroll.min(e_total.saturating_sub(1));
+    let e_vis = split[0].height.saturating_sub(3) as usize;
+    let e_rows = pd
+        .proc_energy
+        .iter()
+        .skip(e_off)
+        .take(e_vis.max(1))
+        .map(|p| {
+            Row::new(vec![
+                Cell::from(p.pid.to_string()).style(Style::default().fg(theme.accent)),
+                Cell::from(truncate_string(&p.name, 20)).style(Style::default().fg(theme.primary)),
+                Cell::from(format!("{:.1}%", p.cpu_pct)).style(Style::default().fg(theme.text)),
+                Cell::from(format!("{:.2} W", p.est_watts))
+                    .style(Style::default().fg(theme.warning)),
+            ])
+        });
+    let e_table = Table::new(
+        e_rows,
+        [
+            Constraint::Length(8),
+            Constraint::Min(14),
+            Constraint::Length(9),
+            Constraint::Length(10),
+        ],
+    )
+    .header(
+        Row::new(vec!["PID", "Process", "CPU %", "Est. W"]).style(
+            Style::default()
+                .fg(theme.primary)
+                .add_modifier(Modifier::BOLD),
+        ),
+    )
+    .block(
+        Block::default()
+            .title(format!(" Per-Process Energy Est. ({}) ", e_total))
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(Style::default().fg(theme.border)),
+    );
+    f.render_widget(e_table, split[0]);
+
+    let w_total = pd.wakeups.len();
+    let w_off = state.sensors_detail_scroll.min(w_total.saturating_sub(1));
+    state.sensors_detail_scroll = w_off;
+    let w_vis = split[1].height.saturating_sub(3) as usize;
+    let w_rows = pd.wakeups.iter().skip(w_off).take(w_vis.max(1)).map(|w| {
+        Row::new(vec![
+            Cell::from(w.pid.to_string()).style(Style::default().fg(theme.accent)),
+            Cell::from(truncate_string(&w.name, 20)).style(Style::default().fg(theme.primary)),
+            Cell::from(format!("{:.1}/s", w.ctxt_per_s))
+                .style(Style::default().fg(theme.highlight)),
+            Cell::from(format!("{:.1}/s", w.nonvol_per_s))
+                .style(Style::default().fg(theme.text_secondary)),
+        ])
+    });
+    let w_table = Table::new(
+        w_rows,
+        [
+            Constraint::Length(8),
+            Constraint::Min(14),
+            Constraint::Length(12),
+            Constraint::Length(12),
+        ],
+    )
+    .header(
+        Row::new(vec!["PID", "Process", "Wake-ups/s", "Nonvol/s"]).style(
+            Style::default()
+                .fg(theme.primary)
+                .add_modifier(Modifier::BOLD),
+        ),
+    )
+    .block(
+        Block::default()
+            .title(format!(" Wake-up Counters ({}) ", w_total))
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(Style::default().fg(theme.border)),
+    );
+    f.render_widget(w_table, split[1]);
+}
+
+fn render_sensors_main_subtab(
+    f: &mut Frame,
+    state: &mut AppState,
+    area: Rect,
+    translator: &Translator,
+    theme: &crate::ui::colors::ColorScheme,
+) {
+    let outer = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Length(3), Constraint::Min(6)])
+        .split(area);
+    let subtabs = Tabs::new(vec![
+        " Sensors & Battery ".to_string(),
+        " Power & Wake-ups ".to_string(),
+    ])
+    .select(state.sensors_subtab.min(1))
+    .style(Style::default().fg(theme.text_secondary))
+    .highlight_style(
+        Style::default()
+            .fg(theme.highlight)
+            .bg(theme.border)
+            .add_modifier(Modifier::BOLD),
+    )
+    .divider("│")
+    .block(
+        Block::default()
+            .title(" Sensors & Power ")
+            .title(
+                crate::term::widgets::block::Title::from(" [Left/Right: Subtab] ")
+                    .alignment(Alignment::Right),
+            )
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(Style::default().fg(theme.primary)),
+    );
+    f.render_widget(subtabs, outer[0]);
+
+    if state.sensors_subtab == 1 {
+        render_power_wakeups_subtab(f, state, outer[1], theme);
+        return;
+    }
+    let area = outer[1];
+
     let (bat_area, sensors_area) = if state.dynamic_data.battery.is_some() {
         let chunks = Layout::default()
             .direction(Direction::Vertical)

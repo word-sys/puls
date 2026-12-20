@@ -1,0 +1,3 @@
+amdgpu 12000000 12 - Live 0xffffffffc0100000
+nvme 65536 4 - Live 0xffffffffc0050000
+ext4 1048576 2 mbcache,jbd2, Live 0xffffffffc0010000

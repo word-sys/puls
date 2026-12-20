@@ -110,6 +110,18 @@ pub(crate) fn handle_container_nav_keys(
     key: crate::term::event::KeyEvent,
 ) -> Option<bool> {
     match key.code {
+        KeyCode::Down if state.active_tab == 11 && state.containers_subtab != 0 => {
+            state.containers_detail_scroll = state.containers_detail_scroll.saturating_add(1);
+        }
+        KeyCode::Up if state.active_tab == 11 && state.containers_subtab != 0 => {
+            state.containers_detail_scroll = state.containers_detail_scroll.saturating_sub(1);
+        }
+        KeyCode::PageDown if state.active_tab == 11 && state.containers_subtab != 0 => {
+            state.containers_detail_scroll = state.containers_detail_scroll.saturating_add(10);
+        }
+        KeyCode::PageUp if state.active_tab == 11 && state.containers_subtab != 0 => {
+            state.containers_detail_scroll = state.containers_detail_scroll.saturating_sub(10);
+        }
         KeyCode::Down if state.active_tab == 11 => {
             let len = state.dynamic_data.containers.len();
             if len > 0 {

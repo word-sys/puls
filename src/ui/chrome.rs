@@ -22,6 +22,7 @@ pub(super) fn render_compact_tab_bar(
         "tab.config",
         "tab.containers",
         "tab.sensors",
+        "tab.cgroups",
     ]
     .iter()
     .enumerate()
@@ -195,6 +196,7 @@ pub(super) fn render_tab_bar(
         "tab.config",
         "tab.containers",
         "tab.sensors",
+        "tab.cgroups",
     ]
     .iter()
     .enumerate()
@@ -558,6 +560,7 @@ pub(super) fn render_footer(f: &mut Frame, state: &AppState, area: Rect, transla
             10 => translator.t("help.config"),
             11 => translator.t("help.containers"),
             12 => translator.t("help.sensors"),
+            13 => translator.t("help.cgroups"),
             _ => translator.t("help.main"),
         }
     };

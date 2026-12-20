@@ -15,6 +15,12 @@ pub(super) fn dict() -> HashMap<&'static str, &'static str> {
     map.insert("tab.config", "-:Config");
     map.insert("tab.containers", "=:Docker");
     map.insert("tab.sensors", "+:Sensors");
+    map.insert("tab.cgroups", "\\:Cgroups");
+    map.insert("title.cgroups", "cgroup v2 Slices");
+    map.insert(
+        "help.cgroups",
+        "q: Quit | Up/Down/PgUp/PgDn: Scroll | Click Header: Sort",
+    );
     map.insert("title.config", "Configuration");
     map.insert("title.puls", "PULS - System Monitor & Admin Tool");
     map.insert("title.cpu", "CPU");

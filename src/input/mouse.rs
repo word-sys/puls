@@ -447,6 +447,9 @@ fn apply_header_sort(state: &mut AppState, tab: usize, table_id: u8, col: usize)
         (12, 0) => {
             state.sensor_sort.toggle(col as u8, col <= 1);
         }
+        (13, 0) => {
+            state.cgroups_sort.toggle(col as u8, col == 0);
+        }
         _ => {}
     }
 }

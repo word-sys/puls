@@ -47,7 +47,7 @@ pub(crate) fn modify_setting(state: &mut AppState, direction: i32) {
             };
         }
         3 => {
-            let count = 13;
+            let count = 14;
             state.default_tab = if direction >= 0 {
                 (state.default_tab + 1) % count
             } else {

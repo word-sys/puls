@@ -1,6 +1,18 @@
 use super::*;
 use crate::utils::LockExt;
 
+fn active_subtab_for(state: &AppState) -> usize {
+    match state.active_tab {
+        4 => state.disks_subtab,
+        5 => state.network_subtab,
+        7 => state.system_subtab,
+        8 => state.services_subtab,
+        11 => state.containers_subtab,
+        12 => state.sensors_subtab,
+        _ => 0,
+    }
+}
+
 pub(crate) fn check_and_load_lazy_data(state: &mut AppState) {
     let needs_load = (state.active_tab == 7 && !state.user_sessions_loaded)
         || ((state.active_tab == 8
@@ -48,6 +60,16 @@ pub(crate) fn check_and_load_lazy_data(state: &mut AppState) {
             });
         state.services_loaded = true;
         state.timers_loaded = true;
+        if state.active_tab == 8 {
+            state.cron_entries = crate::monitors::deep_system::collect_cron_entries();
+            state
+                .cron_table_state
+                .select(if state.cron_entries.is_empty() {
+                    None
+                } else {
+                    Some(0)
+                });
+        }
     }
 
     if state.active_tab == 9 && !state.logs_loaded {
@@ -94,9 +116,9 @@ pub(crate) fn ui_loop(
     let mut focused = true;
     let mut last_rendered_gen: u64 = u64::MAX;
     let mut needs_redraw = true;
-    let (mut current_lang, mut last_active_tab) = {
+    let (mut current_lang, mut last_active_tab, mut last_active_subtab) = {
         let s = app_state.lock_safe();
-        (s.language, s.active_tab)
+        (s.language, s.active_tab, active_subtab_for(&s))
     };
     let mut translator = crate::language::Translator::new(current_lang);
 
@@ -182,8 +204,10 @@ pub(crate) fn ui_loop(
             let mut wake_collector = false;
             {
                 let mut state = app_state.lock_safe();
-                if state.active_tab != last_active_tab {
+                let cur_subtab = active_subtab_for(&state);
+                if state.active_tab != last_active_tab || cur_subtab != last_active_subtab {
                     last_active_tab = state.active_tab;
+                    last_active_subtab = cur_subtab;
                     wake_collector = true;
                 }
                 check_and_load_lazy_data(&mut state);
@@ -244,6 +268,7 @@ pub(crate) fn run_headless_snapshot(
         false,
         types::GlobalUsage::default(),
         0,
+        0,
     );
     thread::sleep(Duration::from_millis(120));
     let second = collector.collect_data(
@@ -254,6 +279,7 @@ pub(crate) fn run_headless_snapshot(
         false,
         false,
         first.global_usage,
+        0,
         0,
     );
 
@@ -466,6 +492,7 @@ pub(crate) fn data_collection_loop(
             sort_by,
             sort_ascending,
             active_tab,
+            active_subtab,
             tree_mode,
             current_refresh_ms,
             terminal_focused,
@@ -478,6 +505,7 @@ pub(crate) fn data_collection_loop(
                 state.sort_by.clone(),
                 state.sort_ascending,
                 state.active_tab,
+                active_subtab_for(&state),
                 state.process_tree_mode,
                 state.refresh_rate_ms,
                 state.terminal_focused,
@@ -495,6 +523,7 @@ pub(crate) fn data_collection_loop(
                 tree_mode,
                 prev_global_usage.clone(),
                 active_tab,
+                active_subtab,
             )
         };
 
@@ -550,6 +579,20 @@ pub(crate) fn data_collection_loop(
                     );
                 } else if selected_pid.is_none() && state.process_history.pid.is_some() {
                     state.process_history.clear();
+                }
+            }
+            if active_tab == 5 {
+                let cap = config.history_length.max(10);
+                for net in &new_data.networks {
+                    let entry = state.net_iface_history.entry(net.name.clone()).or_default();
+                    entry.0.push_back(net.down_rate);
+                    entry.1.push_back(net.up_rate);
+                    while entry.0.len() > cap {
+                        entry.0.pop_front();
+                    }
+                    while entry.1.len() > cap {
+                        entry.1.pop_front();
+                    }
                 }
             }
             state.dynamic_data = new_data;

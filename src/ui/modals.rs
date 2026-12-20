@@ -564,9 +564,10 @@ pub(super) fn render_settings_modal(
         "tab.config",
         "tab.containers",
         "tab.sensors",
+        "tab.cgroups",
     ];
     let tab_num_prefixes = [
-        "1:", "2:", "3:", "4:", "5:", "6:", "7:", "8:", "9:", "0:", "-:", "=:", "+:",
+        "1:", "2:", "3:", "4:", "5:", "6:", "7:", "8:", "9:", "0:", "-:", "=:", "+:", "\\:",
     ];
 
     for (idx, item_name) in items.iter().enumerate() {

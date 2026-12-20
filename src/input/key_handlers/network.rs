@@ -5,6 +5,26 @@ pub(crate) fn handle_network_keys(
     key: crate::term::event::KeyEvent,
 ) -> Option<bool> {
     match key.code {
+        KeyCode::Left if state.active_tab == 5 && !state.editing_filter => {
+            state.network_subtab = (state.network_subtab + 2) % 3;
+            state.network_deep_scroll = 0;
+        }
+        KeyCode::Right if state.active_tab == 5 && !state.editing_filter => {
+            state.network_subtab = (state.network_subtab + 1) % 3;
+            state.network_deep_scroll = 0;
+        }
+        KeyCode::Down if state.active_tab == 5 && state.network_subtab != 0 => {
+            state.network_deep_scroll = state.network_deep_scroll.saturating_add(1);
+        }
+        KeyCode::Up if state.active_tab == 5 && state.network_subtab != 0 => {
+            state.network_deep_scroll = state.network_deep_scroll.saturating_sub(1);
+        }
+        KeyCode::PageDown if state.active_tab == 5 && state.network_subtab != 0 => {
+            state.network_deep_scroll = state.network_deep_scroll.saturating_add(10);
+        }
+        KeyCode::PageUp if state.active_tab == 5 && state.network_subtab != 0 => {
+            state.network_deep_scroll = state.network_deep_scroll.saturating_sub(10);
+        }
         KeyCode::Down if state.active_tab == 5 => {
             let total = crate::monitors::network_sockets::filter_sockets(
                 &state.dynamic_data.sockets,

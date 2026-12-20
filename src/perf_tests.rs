@@ -29,7 +29,7 @@ fn bench_render_frames() {
     let frames = 300;
     let start = Instant::now();
     for n in 0..frames {
-        state.active_tab = n % 13;
+        state.active_tab = n % 14;
         term.draw(|f| crate::ui::render_ui(f, &mut state, false, &translator))
             .unwrap();
         term.backend_mut().clear();
@@ -53,7 +53,7 @@ fn test_render_frame_budget() {
     let frames = 60;
     let start = Instant::now();
     for n in 0..frames {
-        state.active_tab = n % 13;
+        state.active_tab = n % 14;
         term.draw(|f| crate::ui::render_ui(f, &mut state, false, &translator))
             .unwrap();
         term.backend_mut().clear();

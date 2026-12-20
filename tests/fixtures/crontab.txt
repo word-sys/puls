@@ -1,0 +1,4 @@
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
+0 3 * * * root /usr/local/bin/backup.sh --full
+@daily root /usr/sbin/logrotate /etc/logrotate.conf

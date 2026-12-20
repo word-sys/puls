@@ -577,6 +577,24 @@ impl KeyMap {
                 ],
             ),
             (
+                "Deep System Coverage",
+                vec![
+                    ("\\".to_string(), "Open cgroup v2 slices tab"),
+                    (
+                        "Left / Right".to_string(),
+                        "Switch subtabs (Disks/Net/System/Services/Docker/Sensors)",
+                    ),
+                    (
+                        "f".to_string(),
+                        "Cycle dmesg level filter (System -> Kernel)",
+                    ),
+                    (
+                        "Up / Down / PgUp / PgDn".to_string(),
+                        "Scroll active subtab or cgroups",
+                    ),
+                ],
+            ),
+            (
                 "Mouse",
                 vec![
                     ("Click tab / header".to_string(), "Switch tab / sort column"),

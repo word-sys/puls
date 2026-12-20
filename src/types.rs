@@ -482,6 +482,7 @@ pub struct DynamicData {
     pub pressure: PressureStallInfo,
     pub zram_devices: Vec<ZramInfo>,
     pub docker_error: Option<String>,
+    pub deep: DeepSystemData,
 }
 
 impl Default for DynamicData {
@@ -504,8 +505,221 @@ impl Default for DynamicData {
             pressure: PressureStallInfo::default(),
             zram_devices: Vec::new(),
             docker_error: None,
+            deep: DeepSystemData::default(),
         }
     }
+}
+
+#[derive(Clone, Debug, Default)]
+#[allow(dead_code)]
+pub struct CgroupSliceInfo {
+    pub path: String,
+    pub name: String,
+    pub cpu_usage_usec: u64,
+    pub cpu_pct: f32,
+    pub cpu_quota_us: Option<u64>,
+    pub cpu_period_us: u64,
+    pub nr_periods: u64,
+    pub nr_throttled: u64,
+    pub throttled_usec: u64,
+    pub mem_current: u64,
+    pub mem_high: Option<u64>,
+    pub mem_max: Option<u64>,
+    pub io_read_bytes: u64,
+    pub io_write_bytes: u64,
+    pub pids_current: u64,
+    pub pids_max: Option<u64>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct KernelModuleInfo {
+    pub name: String,
+    pub size_bytes: u64,
+    pub instances: u32,
+    pub used_by: String,
+    pub state: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct DmesgEntry {
+    pub level: String,
+    pub timestamp: String,
+    pub message: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct PortAuditEntry {
+    pub proto: String,
+    pub addr: String,
+    pub port: u16,
+    pub process: String,
+    pub expected: bool,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct SecuritySnapshot {
+    pub selinux_status: String,
+    pub apparmor_status: String,
+    pub failed_logins: Vec<String>,
+    pub sudo_events: Vec<String>,
+    pub port_audit: Vec<PortAuditEntry>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct FirewallRule {
+    pub table: String,
+    pub chain: String,
+    pub packets: u64,
+    pub bytes: u64,
+    pub summary: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct FirewallSnapshot {
+    pub backend: String,
+    pub rules: Vec<FirewallRule>,
+    pub note: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct SmartDeviceInfo {
+    pub device: String,
+    pub model: String,
+    pub health: String,
+    pub temp_c: Option<u32>,
+    pub power_on_hours: Option<u64>,
+    pub wear_pct: Option<u32>,
+    pub reallocated: Option<u64>,
+    pub attributes: Vec<(String, String)>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct StoragePoolInfo {
+    pub kind: String,
+    pub name: String,
+    pub state: String,
+    pub detail: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct MountAuditEntry {
+    pub mount_point: String,
+    pub fs_type: String,
+    pub options: String,
+    pub issues: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct StorageHealthSnapshot {
+    pub smart_devices: Vec<SmartDeviceInfo>,
+    pub pools: Vec<StoragePoolInfo>,
+    pub mount_audits: Vec<MountAuditEntry>,
+    pub note: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct RouteEntry {
+    pub iface: String,
+    pub destination: String,
+    pub gateway: String,
+    pub mask: String,
+    pub flags: String,
+    pub metric: u32,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ProcNetBwEntry {
+    pub pid: u32,
+    pub name: String,
+    pub rx_bytes_s: u64,
+    pub tx_bytes_s: u64,
+    pub conn_count: usize,
+    pub conn_rate_per_s: f32,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct NetworkDeepSnapshot {
+    pub dns_servers: Vec<String>,
+    pub search_domains: Vec<String>,
+    pub routes: Vec<RouteEntry>,
+    pub gateway_ip: Option<String>,
+    pub gateway_rtt_ms: Option<f32>,
+    pub proc_net_bw: Vec<ProcNetBwEntry>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct VirtGuestInfo {
+    pub hypervisor: String,
+    pub name: String,
+    pub state: String,
+    pub detail: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct K8sPodInfo {
+    pub namespace: String,
+    pub name: String,
+    pub state: String,
+    pub container: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct K8sNodeSnapshot {
+    pub available: bool,
+    pub source: String,
+    pub node_name: String,
+    pub status: String,
+    pub pods: Vec<K8sPodInfo>,
+    pub note: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ProcEnergyEntry {
+    pub pid: u32,
+    pub name: String,
+    pub cpu_pct: f32,
+    pub est_watts: f64,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct WakeupEntry {
+    pub pid: u32,
+    pub name: String,
+    pub ctxt_per_s: f64,
+    pub nonvol_per_s: f64,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct PowerDeepSnapshot {
+    pub rapl_watts: Option<f64>,
+    pub rapl_domains: Vec<(String, f64)>,
+    pub proc_energy: Vec<ProcEnergyEntry>,
+    pub wakeups: Vec<WakeupEntry>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct CronEntry {
+    pub source: String,
+    pub schedule: String,
+    pub user: String,
+    pub command: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct DeepSystemData {
+    pub cgroup_v2_available: bool,
+    pub cgroups: Vec<CgroupSliceInfo>,
+    pub kernel_taint_mask: u64,
+    pub kernel_taint_flags: Vec<String>,
+    pub kernel_modules: Vec<KernelModuleInfo>,
+    pub dmesg: Vec<DmesgEntry>,
+    pub security: SecuritySnapshot,
+    pub firewall: FirewallSnapshot,
+    pub storage_health: StorageHealthSnapshot,
+    pub network_deep: NetworkDeepSnapshot,
+    pub virt_guests: Vec<VirtGuestInfo>,
+    pub k8s_node: K8sNodeSnapshot,
+    pub power_deep: PowerDeepSnapshot,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -747,6 +961,22 @@ pub struct AppState {
     pub alert_banner_dismissed: bool,
     pub last_seen_alert_count: u64,
     pub clear_alerts_requested: bool,
+    pub disks_subtab: usize,
+    pub disks_detail_scroll: usize,
+    pub network_subtab: usize,
+    pub network_deep_scroll: usize,
+    pub net_iface_history: std::collections::HashMap<String, (VecDeque<u64>, VecDeque<u64>)>,
+    pub system_subtab: usize,
+    pub system_detail_scroll: usize,
+    pub dmesg_level_filter: u8,
+    pub containers_subtab: usize,
+    pub containers_detail_scroll: usize,
+    pub sensors_subtab: usize,
+    pub sensors_detail_scroll: usize,
+    pub cgroups_scroll: usize,
+    pub cgroups_sort: TableSort,
+    pub cron_entries: Vec<CronEntry>,
+    pub cron_table_state: TableState,
 }
 
 #[derive(Clone, Debug, Default)]
