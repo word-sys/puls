@@ -22,6 +22,17 @@ pub struct Cli {
     pub watch_count: usize,
     pub watch_json: bool,
     pub config_path: Option<String>,
+    pub prometheus: Option<String>,
+    pub json_stream: bool,
+    pub stream_count: usize,
+    pub record_interval_ms: u64,
+    pub record_max_mb: u64,
+    pub record_rotations: usize,
+    pub export_csv: Option<String>,
+    pub from_ts: Option<u64>,
+    pub to_ts: Option<u64>,
+    pub diff: Option<(String, String)>,
+    pub report: Option<String>,
     pub record: Option<String>,
     pub replay: Option<String>,
 }
@@ -48,6 +59,17 @@ impl Cli {
             watch_count: 1,
             watch_json: false,
             config_path: None,
+            prometheus: None,
+            json_stream: false,
+            stream_count: 0,
+            record_interval_ms: 0,
+            record_max_mb: 50,
+            record_rotations: 3,
+            export_csv: None,
+            from_ts: None,
+            to_ts: None,
+            diff: None,
+            report: None,
             record: None,
             replay: None,
         };
@@ -83,10 +105,25 @@ impl Cli {
                     println!("  --watch-count <N>    Alert evaluation cycles in --watch mode (default: 1, 0=loop)");
                     println!("  --watch-json         Emit NDJSON alerts in --watch mode");
                     println!("  --config <PATH>      Override config.ini path");
+                    println!("  --prometheus <ADDR>  Serve Prometheus /metrics endpoint on ADDR (e.g. 127.0.0.1:9108)");
+                    println!("  --json-stream        Stream continuous NDJSON telemetry frames to stdout");
+                    println!("  --stream-count <N>   Number of frames in --json-stream mode (default: 0=loop)");
                     println!(
                         "  --record <FILE>      Record telemetry frames to a JSONL flight log"
                     );
+                    println!("  --record-interval <MS> Minimum interval between recorded frames (default: 0)");
+                    println!("  --record-max-mb <MB> Rotate flight log when file reaches MB (default: 50)");
+                    println!(
+                        "  --record-rotations <N> Keep N rotated flight log backups (default: 3)"
+                    );
                     println!("  --replay <FILE>      Replay a recorded JSONL flight log offline");
+                    println!(
+                        "  --export-csv <FILE>  Export --replay frames to CSV (use - for stdout)"
+                    );
+                    println!("  --from <TS>          Filter --export-csv start unix timestamp");
+                    println!("  --to <TS>            Filter --export-csv end unix timestamp");
+                    println!("  --diff <A> <B>       Print human-readable diff between two snapshot JSON files");
+                    println!("  --report [PATH]      Generate Markdown health report with suggested fixes");
                     println!("  -h, --help           Print help information");
                     std::process::exit(0);
                 }
@@ -171,6 +208,85 @@ impl Cli {
                     if i + 1 < args.len() {
                         i += 1;
                         cli.config_path = Some(args[i].clone());
+                    }
+                }
+                "--prometheus" => {
+                    if i + 1 < args.len() {
+                        i += 1;
+                        cli.prometheus = Some(args[i].clone());
+                    }
+                }
+                "--json-stream" => {
+                    cli.json_stream = true;
+                }
+                "--stream-count" => {
+                    if i + 1 < args.len() {
+                        i += 1;
+                        if let Ok(n) = args[i].parse::<usize>() {
+                            cli.stream_count = n;
+                        }
+                    }
+                }
+                "--record-interval" => {
+                    if i + 1 < args.len() {
+                        i += 1;
+                        if let Ok(ms) = args[i].parse::<u64>() {
+                            cli.record_interval_ms = ms;
+                        }
+                    }
+                }
+                "--record-max-mb" => {
+                    if i + 1 < args.len() {
+                        i += 1;
+                        if let Ok(mb) = args[i].parse::<u64>() {
+                            cli.record_max_mb = mb;
+                        }
+                    }
+                }
+                "--record-rotations" => {
+                    if i + 1 < args.len() {
+                        i += 1;
+                        if let Ok(n) = args[i].parse::<usize>() {
+                            cli.record_rotations = n;
+                        }
+                    }
+                }
+                "--export-csv" => {
+                    if i + 1 < args.len() {
+                        i += 1;
+                        cli.export_csv = Some(args[i].clone());
+                    }
+                }
+                "--from" => {
+                    if i + 1 < args.len() {
+                        i += 1;
+                        if let Ok(ts) = args[i].parse::<u64>() {
+                            cli.from_ts = Some(ts);
+                        }
+                    }
+                }
+                "--to" => {
+                    if i + 1 < args.len() {
+                        i += 1;
+                        if let Ok(ts) = args[i].parse::<u64>() {
+                            cli.to_ts = Some(ts);
+                        }
+                    }
+                }
+                "--diff" => {
+                    if i + 2 < args.len() {
+                        let a = args[i + 1].clone();
+                        let b = args[i + 2].clone();
+                        i += 2;
+                        cli.diff = Some((a, b));
+                    }
+                }
+                "--report" => {
+                    if i + 1 < args.len() && !args[i + 1].starts_with('-') {
+                        i += 1;
+                        cli.report = Some(args[i].clone());
+                    } else {
+                        cli.report = Some(String::new());
                     }
                 }
                 "--record" => {
@@ -573,6 +689,10 @@ impl From<Cli> for AppConfig {
             watch_count: cli.watch_count,
             watch_json: cli.watch_json,
             record_path: cli.record,
+            record_interval_ms: cli.record_interval_ms,
+            record_max_bytes: cli.record_max_mb.saturating_mul(1024 * 1024),
+            record_rotations: cli.record_rotations,
+            stream_count: cli.stream_count,
             replay_path: cli.replay,
         }
     }
@@ -633,6 +753,10 @@ impl Default for AppConfig {
             watch_count: 1,
             watch_json: false,
             record_path: None,
+            record_interval_ms: 0,
+            record_max_bytes: 50 * 1024 * 1024,
+            record_rotations: 3,
+            stream_count: 0,
             replay_path: None,
         }
     }

@@ -90,6 +90,7 @@ pub(crate) fn ui_loop(
 ) -> io::Result<()> {
     let active_ui_ms = config.ui_refresh_rate_ms();
     let mut last_input = Instant::now();
+    let mut last_replay_advance = Instant::now();
     let mut focused = true;
     let mut last_rendered_gen: u64 = u64::MAX;
     let mut needs_redraw = true;
@@ -148,6 +149,30 @@ pub(crate) fn ui_loop(
                             cvar.notify_all();
                         }
                     }
+                }
+            }
+        }
+
+        {
+            let mut state = app_state.lock_safe();
+            if !state.replay_frames.is_empty() && state.replay_playing {
+                let speed = if state.replay_speed <= 0.0 {
+                    1.0
+                } else {
+                    state.replay_speed
+                };
+                let step_ms = (1000.0 / speed.max(0.25)) as u64;
+                if last_replay_advance.elapsed() >= Duration::from_millis(step_ms) {
+                    last_replay_advance = Instant::now();
+                    if state.replay_idx + 1 < state.replay_frames.len() {
+                        state.replay_idx += 1;
+                    } else {
+                        state.replay_playing = false;
+                    }
+                    let frames = state.replay_frames.clone();
+                    let idx = state.replay_idx;
+                    snapshot::apply_replay_frame(&mut state, &frames, idx);
+                    needs_redraw = true;
                 }
             }
         }
@@ -247,6 +272,112 @@ pub(crate) fn run_headless_snapshot(
     Ok(())
 }
 
+pub(crate) fn run_headless_json_stream(
+    config: &AppConfig,
+) -> Result<(), Box<dyn std::error::Error>> {
+    use std::io::Write;
+    let mut collector = DataCollector::new(config.clone());
+    let baseline = collector.collect_watch_data(types::GlobalUsage::default());
+    let mut prev_usage = baseline.global_usage;
+    thread::sleep(Duration::from_millis(150));
+
+    let mut emitted = 0usize;
+    let limit = config.stream_count;
+    let stdout = io::stdout();
+    loop {
+        if limit > 0 && emitted >= limit {
+            break;
+        }
+        let data = collector.collect_watch_data(prev_usage.clone());
+        prev_usage = data.global_usage.clone();
+        let line = snapshot::FlightFrame::from_dynamic_data(&data).to_jsonl_line();
+        let mut handle = stdout.lock();
+        if let Err(e) = writeln!(handle, "{}", line).and_then(|_| handle.flush()) {
+            if e.kind() == io::ErrorKind::BrokenPipe {
+                return Ok(());
+            }
+            return Err(e.into());
+        }
+        drop(handle);
+        emitted += 1;
+        if limit == 0 || emitted < limit {
+            thread::sleep(Duration::from_millis(config.refresh_rate_ms.max(100)));
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn run_headless_diff(
+    path_a: &str,
+    path_b: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let json_a = std::fs::read_to_string(path_a)?;
+    let json_b = std::fs::read_to_string(path_b)?;
+    let report =
+        crate::observability::diff_snapshots_json(&json_a, &json_b).map_err(AppError::Config)?;
+    print!("{}", report);
+    Ok(())
+}
+
+pub(crate) fn run_headless_report(
+    config: &AppConfig,
+    target: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut collector = DataCollector::new(config.clone());
+    let system_info = collector.get_system_info();
+    let logical_cores = collector.logical_core_count();
+    let baseline = collector.collect_watch_data(types::GlobalUsage::default());
+    thread::sleep(Duration::from_millis(150));
+    let data = collector.collect_watch_data(baseline.global_usage);
+    let mut engine = crate::alerts::AlertEngine::new(config.alert_rules.clone(), config.safe_mode);
+    let (alert_snap, _) = engine.evaluate(
+        &data,
+        logical_cores,
+        crate::utils::current_timestamp(),
+        false,
+    );
+    let failed_services: Vec<String> = system_service::SystemManager::new()
+        .get_services()
+        .into_iter()
+        .filter(|s| s.status == "Failed")
+        .map(|s| s.name)
+        .collect();
+    let report = crate::observability::render_health_report_markdown(
+        &system_info,
+        &data,
+        &alert_snap,
+        &config.alert_rules,
+        logical_cores,
+        &failed_services,
+    );
+    if target.is_empty() {
+        print!("{}", report);
+    } else {
+        std::fs::write(target, report)?;
+        println!("Health report written to {}", target);
+    }
+    Ok(())
+}
+
+pub(crate) fn run_headless_replay_csv(
+    replay_path: &str,
+    out_csv: &str,
+    from_ts: Option<u64>,
+    to_ts: Option<u64>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let frames = snapshot::load_flight_recording(std::path::Path::new(replay_path))
+        .map_err(AppError::Config)?;
+    let filtered = snapshot::filter_frames_by_time_range(&frames, from_ts, to_ts);
+    let csv = snapshot::export_replay_csv(&filtered, 0, filtered.len().saturating_sub(1));
+    if out_csv == "-" {
+        print!("{}", csv);
+    } else {
+        std::fs::write(out_csv, csv)?;
+        println!("Replay CSV written to {}", out_csv);
+    }
+    Ok(())
+}
+
 pub(crate) fn run_headless_watch(config: &AppConfig) -> Result<i32, Box<dyn std::error::Error>> {
     let mut collector = DataCollector::new(config.clone());
     let logical_cores = collector.logical_core_count();
@@ -304,6 +435,7 @@ pub(crate) fn data_collection_loop(
     stop_signal: Arc<(Mutex<(bool, bool)>, Condvar)>,
 ) {
     let mut prev_global_usage = types::GlobalUsage::default();
+    let mut last_record: Option<Instant> = None;
     let logical_cores = data_collector.lock_safe().logical_core_count();
     let mut alert_engine =
         crate::alerts::AlertEngine::new(config.alert_rules.clone(), config.safe_mode);
@@ -369,9 +501,20 @@ pub(crate) fn data_collection_loop(
         prev_global_usage = new_data.global_usage.clone();
 
         if let Some(ref rec_path) = config.record_path {
-            if let Err(e) = snapshot::append_flight_frame(std::path::Path::new(rec_path), &new_data)
-            {
-                crate::puls_warn!("Flight recorder write error: {}", e);
+            let due = config.record_interval_ms == 0
+                || last_record.is_none_or(|t| {
+                    t.elapsed() >= Duration::from_millis(config.record_interval_ms)
+                });
+            if due {
+                last_record = Some(Instant::now());
+                if let Err(e) = snapshot::append_flight_frame_rotated(
+                    std::path::Path::new(rec_path),
+                    &new_data,
+                    config.record_max_bytes,
+                    config.record_rotations,
+                ) {
+                    crate::puls_warn!("Flight recorder write error: {}", e);
+                }
             }
         }
 

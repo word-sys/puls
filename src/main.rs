@@ -8,6 +8,7 @@ mod hygiene_tests;
 mod keymap;
 mod language;
 mod monitors;
+mod observability;
 mod palette;
 #[cfg(test)]
 mod perf_tests;
@@ -50,6 +51,29 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(snapshot_target) = cli.snapshot.clone() {
         let config = AppConfig::from(cli);
         run_headless_snapshot(&config, &snapshot_target)?;
+        return Ok(());
+    }
+    if let Some((ref path_a, ref path_b)) = cli.diff {
+        run_headless_diff(path_a, path_b)?;
+        return Ok(());
+    }
+    if let Some(report_target) = cli.report.clone() {
+        let config = AppConfig::from(cli);
+        run_headless_report(&config, &report_target)?;
+        return Ok(());
+    }
+    if cli.json_stream {
+        let config = AppConfig::from(cli);
+        run_headless_json_stream(&config)?;
+        return Ok(());
+    }
+    if let Some(prom_addr) = cli.prometheus.clone() {
+        let config = AppConfig::from(cli);
+        observability::serve_prometheus(&prom_addr, &config)?;
+        return Ok(());
+    }
+    if let (Some(ref replay_file), Some(ref csv_file)) = (&cli.replay, &cli.export_csv) {
+        run_headless_replay_csv(replay_file, csv_file, cli.from_ts, cli.to_ts)?;
         return Ok(());
     }
     if cli.watch {
@@ -159,6 +183,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         state.has_sudo = sys_mgr.has_sudo_privileges();
 
         if let Some(frames) = loaded_replay_frames {
+            state.replay_speed = 1.0;
+            state.replay_playing = false;
             snapshot::apply_replay_frame(&mut state, &frames, 0);
             state.replay_frames = frames;
             state.replay_idx = 0;

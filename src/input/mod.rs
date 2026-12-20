@@ -416,4 +416,60 @@ mod tests {
         press(&state, KeyCode::Esc);
         assert!(!state.lock().unwrap().show_alerts_modal);
     }
+
+    #[test]
+    fn replay_playback_speed_alert_jump_and_range_mark() {
+        let make = |ts: u64, cpu: f32| crate::snapshot::FlightFrame {
+            ts,
+            cpu,
+            mem_used: 100,
+            mem_total: 1000,
+            mem_cached: 0,
+            swap_used: 0,
+            swap_total: 0,
+            net_down: 0,
+            net_up: 0,
+            disk_read: 0,
+            disk_write: 0,
+            load_avg: (0.1, 0.1, 0.1),
+            uptime: 100,
+            cpu_temp: Some(50.0),
+            gpu_util: Some(10),
+            psi_cpu: 0.0,
+            psi_mem: 0.0,
+            psi_io: 0.0,
+            processes: Vec::new(),
+        };
+        let init = AppState {
+            replay_frames: vec![make(1, 5.0), make(2, 95.0), make(3, 10.0), make(4, 99.0)],
+            replay_speed: 1.0,
+            replay_playing: false,
+            alert_rules: crate::alerts::AlertRules {
+                cpu_pct: 90.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let state = Arc::new(Mutex::new(init));
+
+        press(&state, KeyCode::Char(' '));
+        assert!(state.lock().unwrap().replay_playing);
+        press(&state, KeyCode::Char(']'));
+        assert_eq!(state.lock().unwrap().replay_speed, 2.0);
+        press(&state, KeyCode::Char('['));
+        assert_eq!(state.lock().unwrap().replay_speed, 1.0);
+        press(&state, KeyCode::Char('n'));
+        assert_eq!(state.lock().unwrap().replay_idx, 1);
+        press(&state, KeyCode::Char('n'));
+        assert_eq!(state.lock().unwrap().replay_idx, 3);
+        press(&state, KeyCode::Char('N'));
+        assert_eq!(state.lock().unwrap().replay_idx, 1);
+        press(&state, KeyCode::Char('m'));
+        assert_eq!(state.lock().unwrap().replay_range_start, Some(1));
+        press(&state, KeyCode::Char('n'));
+        press(&state, KeyCode::Char('m'));
+        assert_eq!(state.lock().unwrap().replay_range_end, Some(3));
+        press(&state, KeyCode::Char('m'));
+        assert_eq!(state.lock().unwrap().replay_range_start, None);
+    }
 }

@@ -495,6 +495,10 @@ impl KeyMap {
                     ("Up / Down".to_string(), "Move selection or scroll"),
                     ("Left / Right".to_string(), "Switch GPU or subtab"),
                     ("< / >".to_string(), "Step replay frame / log boot"),
+                    (
+                        "Space / [ ] / n N / m / X".to_string(),
+                        "Replay: play/pause, speed, jump alert, mark, CSV",
+                    ),
                 ],
             ),
             (

@@ -442,15 +442,167 @@ impl FlightFrame {
     }
 }
 
+#[cfg(test)]
 pub fn append_flight_frame(path: &Path, data: &DynamicData) -> Result<(), String> {
+    append_flight_frame_rotated(path, data, 0, 0)
+}
+
+pub fn append_flight_frame_rotated(
+    path: &Path,
+    data: &DynamicData,
+    max_bytes: u64,
+    max_rotations: usize,
+) -> Result<(), String> {
     let frame = FlightFrame::from_dynamic_data(data);
+    let line = frame.to_jsonl_line();
+    let incoming_len = line.len() as u64 + 1;
+
+    if max_bytes > 0 {
+        let existing_len = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+        if existing_len > 0 && existing_len.saturating_add(incoming_len) > max_bytes {
+            if max_rotations > 0 {
+                let path_str = path.to_string_lossy();
+                let oldest = format!("{}.{}", path_str, max_rotations);
+                let _ = fs::remove_file(&oldest);
+                for idx in (1..max_rotations).rev() {
+                    let src = format!("{}.{}", path_str, idx);
+                    let dst = format!("{}.{}", path_str, idx + 1);
+                    if Path::new(&src).exists() {
+                        let _ = fs::rename(&src, &dst);
+                    }
+                }
+                let first_rot = format!("{}.1", path_str);
+                let _ = fs::rename(path, &first_rot);
+            } else {
+                let _ = fs::write(path, "");
+            }
+        }
+    }
+
     let mut file = OpenOptions::new()
         .create(true)
         .append(true)
         .open(path)
         .map_err(|e| format!("Failed opening {}: {}", path.display(), e))?;
-    writeln!(file, "{}", frame.to_jsonl_line())
-        .map_err(|e| format!("Failed writing flight frame: {}", e))
+    writeln!(file, "{}", line).map_err(|e| format!("Failed writing flight frame: {}", e))
+}
+
+pub const REPLAY_SPEEDS: &[f32] = &[0.25, 0.5, 1.0, 2.0, 4.0, 8.0];
+
+pub fn step_replay_speed(current: f32, faster: bool) -> f32 {
+    let cur = if current <= 0.0 { 1.0 } else { current };
+    let idx = REPLAY_SPEEDS
+        .iter()
+        .enumerate()
+        .min_by(|(_, a), (_, b)| {
+            ((**a - cur).abs())
+                .partial_cmp(&(**b - cur).abs())
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+        .map(|(i, _)| i)
+        .unwrap_or(2);
+    if faster {
+        REPLAY_SPEEDS[(idx + 1).min(REPLAY_SPEEDS.len() - 1)]
+    } else {
+        REPLAY_SPEEDS[idx.saturating_sub(1)]
+    }
+}
+
+pub fn is_replay_alert_frame(
+    frame: &FlightFrame,
+    rules: &crate::alerts::AlertRules,
+    logical_cores: usize,
+) -> bool {
+    let cores = logical_cores.max(1) as f64;
+    let mem_pct = if frame.mem_total > 0 {
+        frame.mem_used as f32 / frame.mem_total as f32 * 100.0
+    } else {
+        0.0
+    };
+    (rules.cpu_pct > 0.0 && frame.cpu >= rules.cpu_pct)
+        || (rules.mem_pct > 0.0 && mem_pct >= rules.mem_pct)
+        || (rules.temp_c > 0.0 && frame.cpu_temp.is_some_and(|t| t >= rules.temp_c))
+        || (rules.psi_cpu > 0.0 && frame.psi_cpu >= rules.psi_cpu)
+        || (rules.psi_mem > 0.0 && frame.psi_mem >= rules.psi_mem * 2.0)
+        || (rules.psi_io > 0.0 && frame.psi_io >= rules.psi_io)
+        || (rules.load_per_core > 0.0 && frame.load_avg.0 / cores >= rules.load_per_core as f64)
+}
+
+pub fn find_next_alert_frame(
+    frames: &[FlightFrame],
+    current_idx: usize,
+    rules: &crate::alerts::AlertRules,
+    logical_cores: usize,
+    forward: bool,
+) -> Option<usize> {
+    if frames.is_empty() {
+        return None;
+    }
+    let len = frames.len();
+    for step in 1..=len {
+        let idx = if forward {
+            (current_idx + step) % len
+        } else {
+            (current_idx + len - (step % len)) % len
+        };
+        if is_replay_alert_frame(&frames[idx], rules, logical_cores) {
+            return Some(idx);
+        }
+    }
+    None
+}
+
+pub fn filter_frames_by_time_range(
+    frames: &[FlightFrame],
+    from_ts: Option<u64>,
+    to_ts: Option<u64>,
+) -> Vec<FlightFrame> {
+    frames
+        .iter()
+        .filter(|f| from_ts.is_none_or(|lo| f.ts >= lo) && to_ts.is_none_or(|hi| f.ts <= hi))
+        .cloned()
+        .collect()
+}
+
+pub fn export_replay_csv(frames: &[FlightFrame], start_idx: usize, end_idx: usize) -> String {
+    let mut out = String::from(
+        "timestamp,time_str,cpu_pct,mem_used,mem_total,mem_cached,swap_used,swap_total,net_down,net_up,disk_read,disk_write,load_1m,load_5m,load_15m,uptime,cpu_temp,gpu_util,psi_cpu,psi_mem,psi_io\n",
+    );
+    if frames.is_empty() {
+        return out;
+    }
+    let lo = start_idx.min(end_idx).min(frames.len() - 1);
+    let hi = start_idx.max(end_idx).min(frames.len() - 1);
+    for f in &frames[lo..=hi] {
+        let ts_str = format_timestamp(f.ts as i64, "%Y-%m-%d %H:%M:%S");
+        let temp_str = f.cpu_temp.map(|t| format!("{:.1}", t)).unwrap_or_default();
+        let gpu_str = f.gpu_util.map(|g| g.to_string()).unwrap_or_default();
+        out.push_str(&format!(
+            "{},{},{:.2},{},{},{},{},{},{},{},{},{},{:.2},{:.2},{:.2},{},{},{},{:.2},{:.2},{:.2}\n",
+            f.ts,
+            ts_str,
+            f.cpu,
+            f.mem_used,
+            f.mem_total,
+            f.mem_cached,
+            f.swap_used,
+            f.swap_total,
+            f.net_down,
+            f.net_up,
+            f.disk_read,
+            f.disk_write,
+            f.load_avg.0,
+            f.load_avg.1,
+            f.load_avg.2,
+            f.uptime,
+            temp_str,
+            gpu_str,
+            f.psi_cpu,
+            f.psi_mem,
+            f.psi_io
+        ));
+    }
+    out
 }
 
 pub fn load_flight_recording(path: &Path) -> Result<Vec<FlightFrame>, String> {
@@ -557,11 +709,29 @@ pub fn apply_replay_frame(state: &mut AppState, frames: &[FlightFrame], idx: usi
     };
 
     let ts_str = format_timestamp(current.ts as i64, "%Y-%m-%d %H:%M:%S");
+    let mode = if state.replay_playing {
+        "PLAY"
+    } else {
+        "PAUSE"
+    };
+    let speed = if state.replay_speed <= 0.0 {
+        1.0
+    } else {
+        state.replay_speed
+    };
+    let range_str = match (state.replay_range_start, state.replay_range_end) {
+        (Some(s), Some(e)) => format!(" [range {}..{}]", s + 1, e + 1),
+        (Some(s), None) => format!(" [mark {}..]", s + 1),
+        _ => String::new(),
+    };
     state.replay_status = Some(format!(
-        "REPLAY {}/{} @ {}  [</>: Scrub]",
+        "REPLAY {} {:.2}x {}/{} @ {}{} [Space:Play [/]:Spd </>:Scrub n/N:Alert m:Mark X:CSV]",
+        mode,
+        speed,
         idx + 1,
         frames.len(),
-        ts_str
+        ts_str,
+        range_str
     ));
 }
 
@@ -650,12 +820,84 @@ mod tests {
         let mut state = AppState::default();
         apply_replay_frame(&mut state, &loaded, 1);
         assert!((state.dynamic_data.global_usage.cpu - 66.6).abs() < 0.1);
-        assert!(state
-            .replay_status
-            .as_deref()
-            .unwrap()
-            .contains("REPLAY 2/2"));
+        assert!(state.replay_status.as_deref().unwrap().contains("2/2"));
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_flight_recorder_rotation_and_size_cap() {
+        let dir = std::env::temp_dir().join(format!("puls_rot_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let file_path = dir.join("flight.jsonl");
+
+        let mut data = DynamicData::default();
+        for i in 0..8 {
+            data.global_usage.cpu = i as f32 * 10.0;
+            append_flight_frame_rotated(&file_path, &data, 350, 2).unwrap();
+        }
+        assert!(file_path.exists());
+        assert!(dir.join("flight.jsonl.1").exists());
+        assert!(dir.join("flight.jsonl.2").exists());
+        assert!(!dir.join("flight.jsonl.3").exists());
+        let loaded = load_flight_recording(&file_path).unwrap();
+        assert!(!loaded.is_empty());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_replay_alert_jump_speed_and_csv_export() {
+        assert_eq!(step_replay_speed(1.0, true), 2.0);
+        assert_eq!(step_replay_speed(1.0, false), 0.5);
+        assert_eq!(step_replay_speed(8.0, true), 8.0);
+        assert_eq!(step_replay_speed(0.25, false), 0.25);
+
+        let make = |ts: u64, cpu: f32| FlightFrame {
+            ts,
+            cpu,
+            mem_used: 100,
+            mem_total: 1000,
+            mem_cached: 0,
+            swap_used: 0,
+            swap_total: 0,
+            net_down: 0,
+            net_up: 0,
+            disk_read: 0,
+            disk_write: 0,
+            load_avg: (0.1, 0.1, 0.1),
+            uptime: 100,
+            cpu_temp: Some(50.0),
+            gpu_util: Some(10),
+            psi_cpu: 0.0,
+            psi_mem: 0.0,
+            psi_io: 0.0,
+            processes: Vec::new(),
+        };
+        let frames = vec![
+            make(100, 10.0),
+            make(110, 95.0),
+            make(120, 20.0),
+            make(130, 98.0),
+        ];
+        let rules = crate::alerts::AlertRules {
+            cpu_pct: 90.0,
+            ..Default::default()
+        };
+        assert_eq!(find_next_alert_frame(&frames, 0, &rules, 4, true), Some(1));
+        assert_eq!(find_next_alert_frame(&frames, 1, &rules, 4, true), Some(3));
+        assert_eq!(find_next_alert_frame(&frames, 0, &rules, 4, false), Some(3));
+
+        let filtered = filter_frames_by_time_range(&frames, Some(110), Some(125));
+        assert_eq!(filtered.len(), 2);
+        assert_eq!(filtered[0].ts, 110);
+        assert_eq!(filtered[1].ts, 120);
+
+        let csv = export_replay_csv(&frames, 1, 2);
+        let lines: Vec<&str> = csv.lines().collect();
+        assert_eq!(lines.len(), 3);
+        assert!(lines[0].starts_with("timestamp,time_str,cpu_pct"));
+        assert!(lines[1].contains(",95.00,"));
+        assert!(lines[2].contains(",20.00,"));
     }
 }

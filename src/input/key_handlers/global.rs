@@ -161,6 +161,138 @@ pub(crate) fn handle_filter_replay_export_keys(
             }
         }
 
+        KeyCode::Char(' ') | KeyCode::Char('p') | KeyCode::Char('P')
+            if !state.replay_frames.is_empty()
+                && !state.editing_filter
+                && state.editing_config.is_none()
+                && state.editing_service.is_none() =>
+        {
+            state.replay_playing = !state.replay_playing;
+            let frames = state.replay_frames.clone();
+            let idx = state.replay_idx;
+            snapshot::apply_replay_frame(state, &frames, idx);
+        }
+
+        KeyCode::Char('[')
+            if !state.replay_frames.is_empty()
+                && !state.editing_filter
+                && state.editing_config.is_none()
+                && state.editing_service.is_none() =>
+        {
+            state.replay_speed = snapshot::step_replay_speed(state.replay_speed, false);
+            let frames = state.replay_frames.clone();
+            let idx = state.replay_idx;
+            snapshot::apply_replay_frame(state, &frames, idx);
+        }
+
+        KeyCode::Char(']')
+            if !state.replay_frames.is_empty()
+                && !state.editing_filter
+                && state.editing_config.is_none()
+                && state.editing_service.is_none() =>
+        {
+            state.replay_speed = snapshot::step_replay_speed(state.replay_speed, true);
+            let frames = state.replay_frames.clone();
+            let idx = state.replay_idx;
+            snapshot::apply_replay_frame(state, &frames, idx);
+        }
+
+        KeyCode::Char('n')
+            if !state.replay_frames.is_empty()
+                && !state.editing_filter
+                && state.editing_config.is_none()
+                && state.editing_service.is_none() =>
+        {
+            let cores = state.dynamic_data.cores.len().max(1);
+            if let Some(target) = snapshot::find_next_alert_frame(
+                &state.replay_frames,
+                state.replay_idx,
+                &state.alert_rules,
+                cores,
+                true,
+            ) {
+                state.replay_idx = target;
+                let frames = state.replay_frames.clone();
+                snapshot::apply_replay_frame(state, &frames, target);
+            }
+        }
+
+        KeyCode::Char('N')
+            if !state.replay_frames.is_empty()
+                && !state.editing_filter
+                && state.editing_config.is_none()
+                && state.editing_service.is_none() =>
+        {
+            let cores = state.dynamic_data.cores.len().max(1);
+            if let Some(target) = snapshot::find_next_alert_frame(
+                &state.replay_frames,
+                state.replay_idx,
+                &state.alert_rules,
+                cores,
+                false,
+            ) {
+                state.replay_idx = target;
+                let frames = state.replay_frames.clone();
+                snapshot::apply_replay_frame(state, &frames, target);
+            }
+        }
+
+        KeyCode::Char('m')
+            if !state.replay_frames.is_empty()
+                && !state.editing_filter
+                && state.editing_config.is_none()
+                && state.editing_service.is_none() =>
+        {
+            match (state.replay_range_start, state.replay_range_end) {
+                (None, _) => {
+                    state.replay_range_start = Some(state.replay_idx);
+                    state.replay_range_end = None;
+                }
+                (Some(_), None) => {
+                    state.replay_range_end = Some(state.replay_idx);
+                }
+                (Some(_), Some(_)) => {
+                    state.replay_range_start = None;
+                    state.replay_range_end = None;
+                }
+            }
+            let frames = state.replay_frames.clone();
+            let idx = state.replay_idx;
+            snapshot::apply_replay_frame(state, &frames, idx);
+        }
+
+        KeyCode::Char('X')
+            if !state.replay_frames.is_empty()
+                && !state.editing_filter
+                && state.editing_config.is_none()
+                && state.editing_service.is_none() =>
+        {
+            let start = state.replay_range_start.unwrap_or(0);
+            let end = state
+                .replay_range_end
+                .unwrap_or(state.replay_frames.len().saturating_sub(1));
+            let csv = snapshot::export_replay_csv(&state.replay_frames, start, end);
+            let ts = crate::utils::format_timestamp(
+                crate::utils::current_timestamp() as i64,
+                "%Y%m%d_%H%M%S",
+            );
+            let filename = format!("puls_replay_{}.csv", ts);
+            match std::fs::write(&filename, csv) {
+                Ok(_) => {
+                    state.service_status_modal = Some((
+                        "CSV Export".to_string(),
+                        format!("Saved replay CSV to:\n\n  {}", filename),
+                    ));
+                }
+                Err(e) => {
+                    state.service_status_modal = Some((
+                        "CSV Export Error".to_string(),
+                        format!("Failed to write {}: {}", filename, e),
+                    ));
+                }
+            }
+        }
+
         KeyCode::Char('E')
             if !state.editing_filter
                 && state.editing_config.is_none()
