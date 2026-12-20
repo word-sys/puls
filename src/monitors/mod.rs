@@ -152,7 +152,7 @@ impl DataCollector {
             Vec::new()
         };
 
-        let gpus = if active_tab == 6 || active_tab == 0 {
+        let gpus = if active_tab == 6 || active_tab == 0 || active_tab == 1 {
             gpus
         } else {
             Err("Not on GPU tab".to_string())

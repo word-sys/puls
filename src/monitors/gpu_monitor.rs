@@ -838,23 +838,42 @@ pub fn parse_nvidia_throttle_mask(mask: u64) -> (Option<String>, bool) {
     }
 }
 
+fn parse_nvidia_rounded_u32(raw: &str) -> Option<u32> {
+    let s = raw.trim();
+    if let Ok(v) = s.parse::<u32>() {
+        return Some(v);
+    }
+    let v = s.parse::<f32>().ok()?;
+    if v.is_finite() && v >= 0.0 {
+        Some(v.round() as u32)
+    } else {
+        None
+    }
+}
+
 pub fn parse_nvidia_smi_line(line: &str) -> Option<GpuInfo> {
     let parts: Vec<&str> = line.split(", ").collect();
     if parts.len() < 13 {
         return None;
     }
 
-    let name = parts[0].to_string();
-    let utilization = parts[1].parse::<u32>().unwrap_or(0);
-    let mem_util = parts[2].parse::<u32>().ok();
-    let memory_used = parts[3].parse::<u64>().unwrap_or(0) * 1024 * 1024;
-    let memory_total = parts[4].parse::<u64>().unwrap_or(0) * 1024 * 1024;
-    let temperature = parts[5].parse::<u32>().unwrap_or(0);
-    let mem_temp = parts[6].trim().parse::<u32>().ok();
-    let power_usage = (parts[7].parse::<f32>().unwrap_or(0.0) * 1000.0) as u32;
-    let graphics_clock = parts[8].parse::<u32>().unwrap_or(0);
-    let memory_clock = parts[9].parse::<u32>().unwrap_or(0);
-    let fan_speed = parts[10].trim().parse::<u32>().ok();
+    let name = parts[0].trim().to_string();
+    let utilization = parse_nvidia_rounded_u32(parts[1]).unwrap_or(0);
+    let mem_util = parse_nvidia_rounded_u32(parts[2]);
+    let memory_used = parts[3].trim().parse::<u64>().unwrap_or(0) * 1024 * 1024;
+    let memory_total = parts[4].trim().parse::<u64>().unwrap_or(0) * 1024 * 1024;
+    let temperature = parse_nvidia_rounded_u32(parts[5]).unwrap_or(0);
+    let mem_temp = parse_nvidia_rounded_u32(parts[6]);
+    let power_usage = parts[7]
+        .trim()
+        .parse::<f32>()
+        .ok()
+        .filter(|w| w.is_finite() && *w >= 0.0)
+        .map(|w| (w * 1000.0) as u32)
+        .unwrap_or(0);
+    let graphics_clock = parts[8].trim().parse::<u32>().unwrap_or(0);
+    let memory_clock = parts[9].trim().parse::<u32>().unwrap_or(0);
+    let fan_speed = parse_nvidia_rounded_u32(parts[10]);
     let driver_version = parts.get(11).unwrap_or(&"Unknown").trim().to_string();
     let pci_link_gen = parts.get(12).and_then(|s| s.trim().parse::<u32>().ok());
     let pci_link_width = parts.get(13).and_then(|s| s.trim().parse::<u32>().ok());
@@ -1008,6 +1027,20 @@ mod tests {
         assert_eq!(gpu.pci_link_width_max, Some(8));
         assert_eq!(gpu.throttle_reasons.as_deref(), Some("Idle"));
         assert!(!gpu.is_throttling);
+    }
+
+    #[test]
+    fn test_parse_nvidia_smi_line_with_float_temps() {
+        let line = "NVIDIA GeForce RTX 4060 Laptop GPU, 0, 0, 11, 8188, 31.67, 60.4, 14.94, 2250, 7825, [N/A], 620.73.04, 4, 8, [N/A], 4, 8, 0x0000000000000001";
+        let gpu = parse_nvidia_smi_line(line).expect("parse failed");
+        assert_eq!(gpu.temperature, 32);
+        assert_eq!(gpu.memory_temperature, Some(60));
+        assert_eq!(gpu.power_usage, 14940);
+        assert_eq!(gpu.driver_version, "620.73.04");
+        assert_eq!(gpu.fan_speed, None);
+        assert_eq!(parse_nvidia_rounded_u32("-5.0"), None);
+        assert_eq!(parse_nvidia_rounded_u32("NaN"), None);
+        assert_eq!(parse_nvidia_rounded_u32("inf"), None);
     }
 
     #[test]
