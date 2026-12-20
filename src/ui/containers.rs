@@ -189,45 +189,6 @@ fn render_docker_containers_subtab(
     theme: &crate::ui::colors::ColorScheme,
 ) {
     use crate::term::widgets::BorderType;
-    let outer = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([Constraint::Length(3), Constraint::Min(6)])
-        .split(area);
-    let subtabs = Tabs::new(vec![
-        " Docker / Podman ".to_string(),
-        " VMs & Guests ".to_string(),
-        " Kubernetes Node ".to_string(),
-    ])
-    .select(state.containers_subtab.min(2))
-    .style(Style::default().fg(theme.text_secondary))
-    .highlight_style(
-        Style::default()
-            .fg(theme.highlight)
-            .bg(theme.border)
-            .add_modifier(Modifier::BOLD),
-    )
-    .divider("│")
-    .block(
-        Block::default()
-            .title(" Containers & Virtualization ")
-            .title(
-                crate::term::widgets::block::Title::from(" [Left/Right: Subtab] ")
-                    .alignment(Alignment::Right),
-            )
-            .borders(Borders::ALL)
-            .border_type(BorderType::Rounded)
-            .border_style(Style::default().fg(theme.primary)),
-    );
-    f.render_widget(subtabs, outer[0]);
-
-    if state.containers_subtab == 1 {
-        render_virt_guests_subtab(f, state, outer[1], theme);
-        return;
-    } else if state.containers_subtab == 2 {
-        render_k8s_node_subtab(f, state, outer[1], theme);
-        return;
-    }
-    let area = outer[1];
 
     if let Some(err) = &state.dynamic_data.docker_error {
         let text = Paragraph::new(format!("Docker Error: {}", err))

@@ -300,46 +300,6 @@ fn render_disks_volumes_subtab(
     translator: &Translator,
     theme: &crate::ui::colors::ColorScheme,
 ) {
-    let outer = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([Constraint::Length(3), Constraint::Min(6)])
-        .split(area);
-    let subtabs = Tabs::new(vec![
-        " Volumes & I/O ".to_string(),
-        " SMART & Health ".to_string(),
-        " Pools & Mount Audit ".to_string(),
-    ])
-    .select(state.disks_subtab.min(2))
-    .style(Style::default().fg(theme.text_secondary))
-    .highlight_style(
-        Style::default()
-            .fg(theme.highlight)
-            .bg(theme.border)
-            .add_modifier(Modifier::BOLD),
-    )
-    .divider("│")
-    .block(
-        Block::default()
-            .title(" Disks ")
-            .title(
-                crate::term::widgets::block::Title::from(" [Left/Right: Subtab] ")
-                    .alignment(Alignment::Right),
-            )
-            .borders(Borders::ALL)
-            .border_type(BorderType::Rounded)
-            .border_style(Style::default().fg(theme.primary)),
-    );
-    f.render_widget(subtabs, outer[0]);
-
-    if state.disks_subtab == 1 {
-        render_disks_smart_subtab(f, state, outer[1], theme);
-        return;
-    } else if state.disks_subtab == 2 {
-        render_disks_pools_subtab(f, state, outer[1], theme);
-        return;
-    }
-    let area = outer[1];
-
     let disks = &state.dynamic_data.disks;
     let card_disks = disks.len().min(3);
     let top_h = if card_disks > 0 && area.height >= 16 {

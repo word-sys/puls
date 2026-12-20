@@ -157,42 +157,6 @@ fn render_sensors_main_subtab(
     translator: &Translator,
     theme: &crate::ui::colors::ColorScheme,
 ) {
-    let outer = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([Constraint::Length(3), Constraint::Min(6)])
-        .split(area);
-    let subtabs = Tabs::new(vec![
-        " Sensors & Battery ".to_string(),
-        " Power & Wake-ups ".to_string(),
-    ])
-    .select(state.sensors_subtab.min(1))
-    .style(Style::default().fg(theme.text_secondary))
-    .highlight_style(
-        Style::default()
-            .fg(theme.highlight)
-            .bg(theme.border)
-            .add_modifier(Modifier::BOLD),
-    )
-    .divider("│")
-    .block(
-        Block::default()
-            .title(" Sensors & Power ")
-            .title(
-                crate::term::widgets::block::Title::from(" [Left/Right: Subtab] ")
-                    .alignment(Alignment::Right),
-            )
-            .borders(Borders::ALL)
-            .border_type(BorderType::Rounded)
-            .border_style(Style::default().fg(theme.primary)),
-    );
-    f.render_widget(subtabs, outer[0]);
-
-    if state.sensors_subtab == 1 {
-        render_power_wakeups_subtab(f, state, outer[1], theme);
-        return;
-    }
-    let area = outer[1];
-
     let (bat_area, sensors_area) = if state.dynamic_data.battery.is_some() {
         let chunks = Layout::default()
             .direction(Direction::Vertical)

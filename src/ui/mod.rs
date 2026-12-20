@@ -962,16 +962,20 @@ mod tests {
 
         let cases = [
             (13, 0, "/system.slice"),
+            (4, 0, "Volumes & I/O"),
             (4, 1, "Samsung 980"),
             (4, 2, "missing noexec"),
-            (5, 0, "eth0"),
+            (5, 0, "Interfaces & Sockets"),
             (5, 1, "192.168.1.1"),
             (5, 2, "curl"),
+            (7, 0, "Overview & Sessions"),
             (7, 1, "test kernel warn"),
             (7, 2, "nftables"),
             (8, 3, "backup.sh"),
+            (11, 0, "Docker / Podman"),
             (11, 1, "vm-dev"),
             (11, 2, "web-0"),
+            (12, 0, "Sensors & Battery"),
             (12, 1, "package-0"),
         ];
         for (tab, sub, expected) in cases {
@@ -997,6 +1001,15 @@ mod tests {
                 sub,
                 expected
             );
+            if sub == 0 && matches!(tab, 4 | 5 | 7 | 11 | 12) {
+                assert_eq!(
+                    out.matches(expected).count(),
+                    1,
+                    "duplicate subtab bar on tab {} for {}",
+                    tab,
+                    expected
+                );
+            }
             assert!(
                 !out.contains("\x1b[40m"),
                 "black bg on tab {} sub {}",
