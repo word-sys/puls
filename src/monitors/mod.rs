@@ -230,12 +230,12 @@ impl DataCollector {
         global_usage.disk_write_history = prev_global_usage.disk_write_history;
         global_usage.gpu_history = prev_global_usage.gpu_history;
 
-        let battery = if active_tab == 1 || active_tab == 12 {
+        let battery = if matches!(active_tab, 0 | 1 | 12) {
             self.power_monitor.get_battery_info()
         } else {
             None
         };
-        let reboot_required = if active_tab == 1 || active_tab == 7 {
+        let reboot_required = if matches!(active_tab, 0 | 1 | 7) {
             std::path::Path::new("/var/run/reboot-required").exists()
                 || std::path::Path::new("/run/reboot-required").exists()
         } else {

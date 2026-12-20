@@ -766,9 +766,9 @@ impl SystemMonitor {
             let elapsed_secs = now.duration_since(prev_time).as_secs_f64();
             if elapsed_secs > 0.01 {
                 let delta = stat.total_ticks.saturating_sub(prev_ticks) as f64;
-                let max_pct = self.curr_core_cpus.len().max(1) as f32 * 100.0;
-                ((delta / (elapsed_secs * procfs::clk_tck() as f64)) * 100.0)
-                    .clamp(0.0, max_pct as f64) as f32
+                let total_cpu_count = self.curr_core_cpus.len().max(1) as f64;
+                ((delta / (elapsed_secs * procfs::clk_tck() as f64 * total_cpu_count)) * 100.0)
+                    .clamp(0.0, 100.0) as f32
             } else {
                 0.0
             }
@@ -1294,5 +1294,6 @@ mod tests {
         let oh = monitor.sample_self_overhead();
         assert!(oh.rss_bytes > 0);
         assert!(oh.cpu_percent.is_finite());
+        assert!((0.0..=100.0).contains(&oh.cpu_percent));
     }
 }

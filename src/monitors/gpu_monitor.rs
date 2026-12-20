@@ -192,7 +192,7 @@ impl GpuMonitor {
             }
         }
 
-        if include_processes && !gpus.is_empty() {
+        if allow_wake && include_processes && !gpus.is_empty() {
             if let Ok(pmon_out) = Command::new("nvidia-smi")
                 .args(["pmon", "-c", "1", "-s", "um"])
                 .output()

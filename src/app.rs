@@ -85,7 +85,6 @@ pub(crate) fn ui_loop(
     stop_signal: &Arc<(Mutex<(bool, bool)>, Condvar)>,
 ) -> io::Result<()> {
     let active_ui_ms = config.ui_refresh_rate_ms();
-    let mut last_render = Instant::now();
     let mut last_input = Instant::now();
     let mut focused = true;
     let mut last_rendered_gen: u64 = u64::MAX;
@@ -103,7 +102,11 @@ pub(crate) fn ui_loop(
             focused,
             active_ui_ms,
         ));
-        let timeout = frame_duration.saturating_sub(last_render.elapsed());
+        let timeout = if needs_redraw {
+            Duration::ZERO
+        } else {
+            frame_duration
+        };
 
         if event::poll(timeout)? {
             while event::poll(Duration::from_millis(0))? {
@@ -169,7 +172,6 @@ pub(crate) fn ui_loop(
                     cvar.notify_all();
                 }
             }
-            last_render = Instant::now();
             needs_redraw = false;
         }
     }

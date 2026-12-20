@@ -14,6 +14,12 @@ pub(super) fn render_processes_tab(
     }
 }
 
+fn select_overview_gpu(gpus: &[crate::types::GpuInfo]) -> Option<&crate::types::GpuInfo> {
+    gpus.iter()
+        .find(|g| !g.runtime_suspended)
+        .or_else(|| gpus.first())
+}
+
 pub(super) fn render_system_status(
     f: &mut Frame,
     state: &AppState,
@@ -67,7 +73,7 @@ pub(super) fn render_system_status(
         .unwrap_or_default();
 
     let gpu_str = if let Ok(gpus) = &state.dynamic_data.gpus {
-        if let Some(gpu) = gpus.first() {
+        if let Some(gpu) = select_overview_gpu(gpus) {
             if gpu.runtime_suspended {
                 " | GPU: D3cold".to_string()
             } else {
@@ -1304,5 +1310,45 @@ pub(super) fn render_process_detail_tab(
 
             f.render_widget(table, inner);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::select_overview_gpu;
+    use crate::types::GpuInfo;
+
+    #[test]
+    fn test_select_overview_gpu_prefers_active() {
+        let suspended = GpuInfo {
+            name: "NVIDIA dGPU".to_string(),
+            runtime_suspended: true,
+            ..Default::default()
+        };
+        let active = GpuInfo {
+            name: "Intel iGPU".to_string(),
+            runtime_suspended: false,
+            ..Default::default()
+        };
+
+        assert!(select_overview_gpu(&[]).is_none());
+
+        let hybrid = vec![suspended.clone(), active.clone()];
+        assert_eq!(
+            select_overview_gpu(&hybrid).map(|g| g.name.as_str()),
+            Some("Intel iGPU")
+        );
+
+        let active_first = vec![active.clone(), suspended.clone()];
+        assert_eq!(
+            select_overview_gpu(&active_first).map(|g| g.name.as_str()),
+            Some("Intel iGPU")
+        );
+
+        let all_suspended = vec![suspended];
+        assert_eq!(
+            select_overview_gpu(&all_suspended).map(|g| g.name.as_str()),
+            Some("NVIDIA dGPU")
+        );
     }
 }
