@@ -149,6 +149,16 @@ pub fn disable_mouse_capture(w: &mut impl Write) -> io::Result<()> {
     w.flush()
 }
 
+pub fn enable_focus_events(w: &mut impl Write) -> io::Result<()> {
+    w.write_all(b"\x1b[?1004h")?;
+    w.flush()
+}
+
+pub fn disable_focus_events(w: &mut impl Write) -> io::Result<()> {
+    w.write_all(b"\x1b[?1004l")?;
+    w.flush()
+}
+
 pub fn show_cursor(w: &mut impl Write) -> io::Result<()> {
     w.write_all(b"\x1b[?25h")?;
     w.flush()

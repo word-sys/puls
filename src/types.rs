@@ -371,6 +371,12 @@ pub struct SystemTemperatures {
     pub cpu_temp: Option<f32>,
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SelfOverhead {
+    pub cpu_percent: f32,
+    pub rss_bytes: u64,
+}
+
 #[derive(Clone, Debug)]
 pub struct GlobalUsage {
     pub cpu: f32,
@@ -394,6 +400,7 @@ pub struct GlobalUsage {
     pub load_average: (f64, f64, f64),
     pub uptime: u64,
     pub mem_details: Option<(String, String, String, String)>,
+    pub self_overhead: SelfOverhead,
 }
 
 impl Default for GlobalUsage {
@@ -420,6 +427,7 @@ impl Default for GlobalUsage {
             load_average: (0.0, 0.0, 0.0),
             uptime: 0,
             mem_details: None,
+            self_overhead: SelfOverhead::default(),
         }
     }
 }
@@ -577,6 +585,8 @@ pub struct AppState {
     pub replay_status: Option<String>,
     pub replay_frames: Vec<crate::snapshot::FlightFrame>,
     pub replay_idx: usize,
+    pub data_generation: u64,
+    pub terminal_focused: bool,
 }
 
 #[derive(Clone, Debug, Default)]

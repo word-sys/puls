@@ -84,8 +84,11 @@ pub(crate) fn ui_loop(
     config: &AppConfig,
     stop_signal: &Arc<(Mutex<(bool, bool)>, Condvar)>,
 ) -> io::Result<()> {
-    let frame_duration = Duration::from_millis(config.ui_refresh_rate_ms());
+    let active_ui_ms = config.ui_refresh_rate_ms();
     let mut last_render = Instant::now();
+    let mut last_input = Instant::now();
+    let mut focused = true;
+    let mut last_rendered_gen: u64 = u64::MAX;
     let mut needs_redraw = true;
     let (mut current_lang, mut last_active_tab) = {
         let s = app_state.lock_safe();
@@ -94,6 +97,12 @@ pub(crate) fn ui_loop(
     let mut translator = crate::language::Translator::new(current_lang);
 
     loop {
+        let idle_ms = last_input.elapsed().as_millis() as u64;
+        let frame_duration = Duration::from_millis(crate::config::compute_adaptive_ui_interval_ms(
+            idle_ms,
+            focused,
+            active_ui_ms,
+        ));
         let timeout = frame_duration.saturating_sub(last_render.elapsed());
 
         if event::poll(timeout)? {
@@ -105,21 +114,39 @@ pub(crate) fn ui_loop(
                         if should_quit {
                             return Ok(());
                         }
+                        last_input = Instant::now();
                         needs_redraw = true;
                     }
                     Event::Mouse(mouse) => {
                         handle_mouse_event(mouse, &app_state, config)?;
+                        last_input = Instant::now();
                         needs_redraw = true;
                     }
                     Event::Resize(_, _) => {
+                        last_input = Instant::now();
                         needs_redraw = true;
+                    }
+                    Event::FocusLost => {
+                        focused = false;
+                        app_state.lock_safe().terminal_focused = false;
+                    }
+                    Event::FocusGained => {
+                        focused = true;
+                        last_input = Instant::now();
+                        needs_redraw = true;
+                        app_state.lock_safe().terminal_focused = true;
+                        let (lock, cvar) = &**stop_signal;
+                        if let Ok(mut flags) = lock.lock() {
+                            flags.1 = true;
+                            cvar.notify_all();
+                        }
                     }
                 }
             }
         }
 
-        let now = Instant::now();
-        if needs_redraw || now.duration_since(last_render) >= frame_duration {
+        let current_gen = app_state.lock_safe().data_generation;
+        if needs_redraw || current_gen != last_rendered_gen {
             let mut wake_collector = false;
             {
                 let mut state = app_state.lock_safe();
@@ -133,6 +160,7 @@ pub(crate) fn ui_loop(
                     translator = crate::language::Translator::new(current_lang);
                 }
                 terminal.draw(|f| render_ui(f, &mut state, config.safe_mode, &translator))?;
+                last_rendered_gen = state.data_generation;
             }
             if wake_collector {
                 let (lock, cvar) = &**stop_signal;
@@ -249,6 +277,7 @@ pub(crate) fn data_collection_loop(
             active_tab,
             tree_mode,
             current_refresh_ms,
+            terminal_focused,
         ) = {
             let state = app_state.lock_safe();
             (
@@ -260,6 +289,7 @@ pub(crate) fn data_collection_loop(
                 state.active_tab,
                 state.process_tree_mode,
                 state.refresh_rate_ms,
+                state.terminal_focused,
             )
         };
 
@@ -289,6 +319,7 @@ pub(crate) fn data_collection_loop(
         {
             let mut state = app_state.lock_safe();
             state.dynamic_data = new_data;
+            state.data_generation = state.data_generation.wrapping_add(1);
 
             if state.process_table_state.selected().is_none()
                 && !state.dynamic_data.processes.is_empty()
@@ -309,8 +340,10 @@ pub(crate) fn data_collection_loop(
             crate::puls_warn!("Slow data collection: {:?}", collection_duration);
         }
 
+        let effective_refresh_ms =
+            crate::config::compute_adaptive_collection_ms(current_refresh_ms, terminal_focused);
         let remaining_time =
-            Duration::from_millis(current_refresh_ms.max(100)).saturating_sub(collection_duration);
+            Duration::from_millis(effective_refresh_ms).saturating_sub(collection_duration);
         let sleep_dur = remaining_time.max(Duration::from_millis(10));
         if wait_or_stop(&stop_signal, sleep_dur) {
             break;

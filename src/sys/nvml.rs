@@ -263,7 +263,7 @@ impl NvmlClient {
         }
     }
 
-    pub fn query_gpus(&self) -> Result<Vec<GpuInfo>, String> {
+    pub fn query_gpus(&self, include_processes: bool) -> Result<Vec<GpuInfo>, String> {
         let mut count: c_uint = 0;
         if unsafe { (self.device_count_fn)(&mut count) } != NVML_SUCCESS {
             return Err("nvmlDeviceGetCount_v2 failed".to_string());
@@ -563,7 +563,11 @@ impl NvmlClient {
                 })
                 .unwrap_or((None, false));
 
-            let gpu_processes = self.query_device_processes(dev);
+            let gpu_processes = if include_processes {
+                self.query_device_processes(dev)
+            } else {
+                Vec::new()
+            };
 
             gpus.push(GpuInfo {
                 name,
@@ -692,7 +696,7 @@ impl NvmlClient {
         None
     }
 
-    pub fn query_gpus(&self) -> Result<Vec<GpuInfo>, String> {
+    pub fn query_gpus(&self, _include_processes: bool) -> Result<Vec<GpuInfo>, String> {
         Err("NVML dlopen unavailable on static musl".to_string())
     }
 }
@@ -1051,7 +1055,7 @@ drm-engine-video:\t42 us
     #[test]
     fn test_nvml_open_graceful() {
         if let Some(client) = NvmlClient::open() {
-            let _ = client.query_gpus();
+            let _ = client.query_gpus(true);
         }
     }
 }

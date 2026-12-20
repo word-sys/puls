@@ -27,7 +27,21 @@ pub struct SystemMonitor {
     last_disk_update: Instant,
     last_net_update: Instant,
     self_pid: u32,
-    memory_details_cache: Option<(String, String, String, String)>,
+    cpu_caches_cache: (String, String, String),
+    dmi_memory_cache: Option<(String, String, String)>,
+    cached_mounts: Vec<procfs::MountEntry>,
+    cached_mounts_hash: u64,
+    cached_block_meta: HashMap<String, (Option<bool>, Option<String>, Instant)>,
+    prev_self_ticks: Option<(u64, Instant)>,
+}
+
+fn fnv1a_64(bytes: &[u8]) -> u64 {
+    let mut hash = 0xcbf29ce484222325u64;
+    for &b in bytes {
+        hash ^= b as u64;
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    hash
 }
 
 fn get_cpu_caches() -> (String, String, String) {
@@ -117,14 +131,19 @@ impl SystemMonitor {
             last_disk_update: now,
             last_net_update: now,
             self_pid: std::process::id(),
-            memory_details_cache: None,
+            cpu_caches_cache: get_cpu_caches(),
+            dmi_memory_cache: None,
+            cached_mounts: Vec::new(),
+            cached_mounts_hash: 0,
+            cached_block_meta: HashMap::new(),
+            prev_self_ticks: None,
         }
     }
 
     pub fn get_system_info(&self) -> Vec<(String, String)> {
         let (uptime, boot_time) = procfs::read_uptime_and_boot_time();
         let load = procfs::read_load_average();
-        let (l1, l2, l3) = get_cpu_caches();
+        let (l1, l2, l3) = self.cpu_caches_cache.clone();
 
         let mut info = vec![
             ("OS".into(), procfs::read_os_name()),
@@ -185,99 +204,119 @@ impl SystemMonitor {
         self.mem_info.total
     }
 
-    pub fn get_memory_details(&self) -> (String, String, String, String) {
-        let mut mem_type = "N/A".to_string();
-        let mut mem_gen = "N/A".to_string();
-        let mut mem_speed = "N/A".to_string();
-        let mut mem_temp = "N/A".to_string();
+    pub fn get_memory_details(&mut self) -> (String, String, String, String) {
+        let (mem_type, mem_gen, mem_speed) = if let Some(ref cached) = self.dmi_memory_cache {
+            cached.clone()
+        } else {
+            let mut mem_type = "N/A".to_string();
+            let mut mem_gen = "N/A".to_string();
+            let mut mem_speed = "N/A".to_string();
 
-        if let Ok(chassis) = fs::read_to_string("/sys/class/dmi/id/chassis_type") {
-            if let Ok(c) = chassis.trim().parse::<u32>() {
-                mem_type = if [8, 9, 10, 11, 14, 30, 31, 32].contains(&c) {
-                    "SODIMM".to_string()
-                } else {
-                    "DIMM".to_string()
-                };
-            }
-        }
-
-        if let Some(dmi) = sysfs::read_dmi_memory_info() {
-            if let Some(ff) = dmi.form_factor {
-                mem_type = ff;
-            }
-            if let Some(mt) = dmi.mem_type {
-                mem_gen = mt;
-            }
-            if let Some(spd) = dmi.speed {
-                mem_speed = spd;
-            }
-        }
-
-        if mem_gen == "N/A" || mem_speed == "N/A" {
-            if let Ok(output) = std::process::Command::new("dmidecode")
-                .args(["-t", "17"])
-                .output()
-            {
-                if output.status.success() {
-                    let content = String::from_utf8_lossy(&output.stdout);
-                    for line in content.lines() {
-                        let line = line.trim();
-                        if line.starts_with("Type:") && mem_gen == "N/A" {
-                            let t = line.split(':').next_back().unwrap_or("").trim();
-                            if !t.is_empty() && !["Unknown", "Other", "<OUT OF SPEC>"].contains(&t)
-                            {
-                                mem_gen = t.to_string();
-                            }
-                        } else if line.starts_with("Speed:") && mem_speed == "N/A" {
-                            let s = line.split(':').next_back().unwrap_or("").trim();
-                            if !s.is_empty()
-                                && !["Unknown", "Unknown Speed", "0 MT/s", "0 MHz"].contains(&s)
-                            {
-                                mem_speed = s.to_string();
-                            }
-                        } else if line.starts_with("Form Factor:") && mem_type == "N/A" {
-                            let f = line.split(':').next_back().unwrap_or("").trim();
-                            if !f.is_empty() && f != "Unknown" {
-                                mem_type = f.to_string();
-                            }
-                        }
-                    }
+            if let Ok(chassis) = fs::read_to_string("/sys/class/dmi/id/chassis_type") {
+                if let Ok(c) = chassis.trim().parse::<u32>() {
+                    mem_type = if [8, 9, 10, 11, 14, 30, 31, 32].contains(&c) {
+                        "SODIMM".to_string()
+                    } else {
+                        "DIMM".to_string()
+                    };
                 }
             }
-        }
 
-        if mem_gen == "N/A" || mem_gen == "Unknown" {
-            if let Ok(entries) = fs::read_dir("/sys/devices/system/edac/mc") {
-                for entry in entries.flatten() {
-                    let mc_path = entry.path();
-                    if let Ok(dimm_entries) = fs::read_dir(&mc_path) {
-                        for dimm_entry in dimm_entries.flatten() {
-                            let fname = dimm_entry.file_name().to_string_lossy().into_owned();
-                            if fname.starts_with("dimm") || fname.starts_with("rank") {
-                                if let Ok(dtype) =
-                                    fs::read_to_string(dimm_entry.path().join("dimm_dev_type"))
+            if let Some(dmi) = sysfs::read_dmi_memory_info() {
+                if let Some(ff) = dmi.form_factor {
+                    mem_type = ff;
+                }
+                if let Some(mt) = dmi.mem_type {
+                    mem_gen = mt;
+                }
+                if let Some(spd) = dmi.speed {
+                    mem_speed = spd;
+                }
+            }
+
+            if mem_gen == "N/A" || mem_speed == "N/A" {
+                if let Ok(output) = std::process::Command::new("dmidecode")
+                    .args(["-t", "17"])
+                    .output()
+                {
+                    if output.status.success() {
+                        let content = String::from_utf8_lossy(&output.stdout);
+                        for line in content.lines() {
+                            let line = line.trim();
+                            if line.starts_with("Type:") && mem_gen == "N/A" {
+                                let t = line.split(':').next_back().unwrap_or("").trim();
+                                if !t.is_empty()
+                                    && !["Unknown", "Other", "<OUT OF SPEC>"].contains(&t)
                                 {
-                                    let dt = dtype.trim();
-                                    if !dt.is_empty() && dt != "Unknown" {
-                                        mem_gen = dt.to_string();
-                                        break;
-                                    }
+                                    mem_gen = t.to_string();
+                                }
+                            } else if line.starts_with("Speed:") && mem_speed == "N/A" {
+                                let s = line.split(':').next_back().unwrap_or("").trim();
+                                if !s.is_empty()
+                                    && !["Unknown", "Unknown Speed", "0 MT/s", "0 MHz"].contains(&s)
+                                {
+                                    mem_speed = s.to_string();
+                                }
+                            } else if line.starts_with("Form Factor:") && mem_type == "N/A" {
+                                let f = line.split(':').next_back().unwrap_or("").trim();
+                                if !f.is_empty() && f != "Unknown" {
+                                    mem_type = f.to_string();
                                 }
                             }
                         }
                     }
-                    if mem_gen != "N/A" && mem_gen != "Unknown" {
-                        break;
+                }
+            }
+
+            if mem_gen == "N/A" || mem_gen == "Unknown" {
+                if let Ok(entries) = fs::read_dir("/sys/devices/system/edac/mc") {
+                    for entry in entries.flatten() {
+                        let mc_path = entry.path();
+                        if let Ok(dimm_entries) = fs::read_dir(&mc_path) {
+                            for dimm_entry in dimm_entries.flatten() {
+                                let fname = dimm_entry.file_name().to_string_lossy().into_owned();
+                                if fname.starts_with("dimm") || fname.starts_with("rank") {
+                                    if let Ok(dtype) =
+                                        fs::read_to_string(dimm_entry.path().join("dimm_dev_type"))
+                                    {
+                                        let dt = dtype.trim();
+                                        if !dt.is_empty() && dt != "Unknown" {
+                                            mem_gen = dt.to_string();
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if mem_gen != "N/A" && mem_gen != "Unknown" {
+                            break;
+                        }
                     }
                 }
             }
-        }
 
-        if let Some(t) = sysfs::find_memory_temp(&self.cached_sensors) {
-            mem_temp = format!("{:.1}°C", t);
-        }
+            let tuple = (mem_type, mem_gen, mem_speed);
+            self.dmi_memory_cache = Some(tuple.clone());
+            tuple
+        };
+
+        let mem_temp = sysfs::find_memory_temp(&self.cached_sensors)
+            .map(|t| format!("{:.1}°C", t))
+            .unwrap_or_else(|| "N/A".to_string());
 
         (mem_type, mem_gen, mem_speed, mem_temp)
+    }
+
+    pub fn refresh_mounts_if_changed(&mut self, raw_mounts: &str) -> bool {
+        let h = fnv1a_64(raw_mounts.as_bytes());
+        if h != self.cached_mounts_hash || self.cached_mounts.is_empty() {
+            self.cached_mounts = procfs::parse_mounts(raw_mounts);
+            self.cached_mounts_hash = h;
+            self.cached_block_meta.clear();
+            true
+        } else {
+            false
+        }
     }
 
     pub fn refresh_core_metrics(&mut self) {
@@ -518,7 +557,11 @@ impl SystemMonitor {
         }
 
         let result = if include_mounts {
-            let mounts = procfs::read_mounts();
+            let raw_mounts = fs::read_to_string("/proc/mounts")
+                .or_else(|_| fs::read_to_string("/proc/self/mounts"))
+                .unwrap_or_default();
+            self.refresh_mounts_if_changed(&raw_mounts);
+            let mounts = self.cached_mounts.clone();
             mounts
                 .into_iter()
                 .filter_map(|mount| {
@@ -565,12 +608,24 @@ impl SystemMonitor {
                         }
                     }
 
-                    let is_ssd =
-                        fs::read_to_string(format!("/sys/block/{}/queue/rotational", base_dev))
+                    let (is_ssd, io_scheduler) = match self.cached_block_meta.get(base_dev) {
+                        Some((ssd, sched, ts)) if now.duration_since(*ts).as_secs() < 10 => {
+                            (*ssd, sched.clone())
+                        }
+                        _ => {
+                            let ssd = fs::read_to_string(format!(
+                                "/sys/block/{}/queue/rotational",
+                                base_dev
+                            ))
                             .ok()
                             .and_then(|v| v.trim().parse::<u8>().ok())
                             .map(|v| v == 0);
-                    let io_scheduler = sysfs::read_block_scheduler(base_dev);
+                            let sched = sysfs::read_block_scheduler(base_dev);
+                            self.cached_block_meta
+                                .insert(base_dev.to_string(), (ssd, sched.clone(), now));
+                            (ssd, sched)
+                        }
+                    };
 
                     let (read_rate, write_rate, await_ms, busy_pct) =
                         if let (Some(curr), Some(prev)) = (
@@ -668,6 +723,64 @@ impl SystemMonitor {
         networks
     }
 
+    pub fn collect_network_totals_only(&mut self) -> (u64, u64) {
+        let now = Instant::now();
+        let elapsed_secs = now
+            .duration_since(self.last_net_update)
+            .as_secs_f64()
+            .max(0.1);
+        self.last_net_update = now;
+
+        let mut current_net_usage = HashMap::new();
+        let mut total_down = 0u64;
+        let mut total_up = 0u64;
+        for dev in procfs::read_net_dev() {
+            if let Some(prev) = self.prev_net_usage.get(&dev.name) {
+                total_down =
+                    total_down.saturating_add(calculate_rate(dev.rx_bytes, prev.rx, elapsed_secs));
+                total_up =
+                    total_up.saturating_add(calculate_rate(dev.tx_bytes, prev.tx, elapsed_secs));
+            }
+            current_net_usage.insert(
+                dev.name,
+                NetworkStats {
+                    rx: dev.rx_bytes,
+                    tx: dev.tx_bytes,
+                },
+            );
+        }
+        self.prev_net_usage = current_net_usage;
+        (total_down, total_up)
+    }
+
+    pub fn sample_self_overhead(&mut self) -> SelfOverhead {
+        let Ok(content) = fs::read_to_string("/proc/self/stat") else {
+            return SelfOverhead::default();
+        };
+        let Some(stat) = procfs::parse_proc_pid_stat(&content, procfs::page_size()) else {
+            return SelfOverhead::default();
+        };
+        let now = Instant::now();
+        let prev = self.prev_self_ticks.replace((stat.total_ticks, now));
+        let cpu_percent = if let Some((prev_ticks, prev_time)) = prev {
+            let elapsed_secs = now.duration_since(prev_time).as_secs_f64();
+            if elapsed_secs > 0.01 {
+                let delta = stat.total_ticks.saturating_sub(prev_ticks) as f64;
+                let max_pct = self.curr_core_cpus.len().max(1) as f32 * 100.0;
+                ((delta / (elapsed_secs * procfs::clk_tck() as f64)) * 100.0)
+                    .clamp(0.0, max_pct as f64) as f32
+            } else {
+                0.0
+            }
+        } else {
+            0.0
+        };
+        SelfOverhead {
+            cpu_percent,
+            rss_bytes: stat.rss_bytes,
+        }
+    }
+
     pub fn get_global_usage(
         &mut self,
         total_net_down: u64,
@@ -678,10 +791,8 @@ impl SystemMonitor {
     ) -> GlobalUsage {
         let load = procfs::read_load_average();
         let (uptime, _) = procfs::read_uptime_and_boot_time();
-
-        if self.memory_details_cache.is_none() {
-            self.memory_details_cache = Some(self.get_memory_details());
-        }
+        let mem_details = self.get_memory_details();
+        let self_overhead = self.sample_self_overhead();
 
         GlobalUsage {
             cpu: self.curr_global_cpu.usage_percent(&self.prev_global_cpu),
@@ -697,7 +808,8 @@ impl SystemMonitor {
             disk_write: total_disk_write,
             load_average: load,
             uptime,
-            mem_details: self.memory_details_cache.clone(),
+            mem_details: Some(mem_details),
+            self_overhead,
             ..Default::default()
         }
     }
@@ -1162,5 +1274,25 @@ mod tests {
         let pid = Pid::from(std::process::id());
         let (_read_bytes, _write_bytes, rchar, _wchar) = SystemMonitor::get_process_io(pid);
         assert!(rchar > 0);
+    }
+
+    #[test]
+    fn test_mount_cache_invalidation_on_change() {
+        let mut monitor = SystemMonitor::new();
+        let m1 = "/dev/sda1 / ext4 rw 0 0\n";
+        let m2 = "/dev/sda1 / ext4 rw 0 0\n/dev/sdb1 /mnt/data xfs rw 0 0\n";
+        assert!(monitor.refresh_mounts_if_changed(m1));
+        assert_eq!(monitor.cached_mounts.len(), 1);
+        assert!(!monitor.refresh_mounts_if_changed(m1));
+        assert!(monitor.refresh_mounts_if_changed(m2));
+        assert_eq!(monitor.cached_mounts.len(), 2);
+    }
+
+    #[test]
+    fn test_self_overhead_returns_rss() {
+        let mut monitor = SystemMonitor::new();
+        let oh = monitor.sample_self_overhead();
+        assert!(oh.rss_bytes > 0);
+        assert!(oh.cpu_percent.is_finite());
     }
 }

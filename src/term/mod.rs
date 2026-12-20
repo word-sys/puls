@@ -14,8 +14,9 @@ pub mod symbols {
 
 pub mod terminal {
     pub use crate::term::sys::{
-        disable_mouse_capture, disable_raw_mode, enable_mouse_capture, enable_raw_mode,
-        enter_alternate_screen, leave_alternate_screen, terminal_size as size,
+        disable_focus_events, disable_mouse_capture, disable_raw_mode, enable_focus_events,
+        enable_mouse_capture, enable_raw_mode, enter_alternate_screen, leave_alternate_screen,
+        terminal_size as size,
     };
 }
 

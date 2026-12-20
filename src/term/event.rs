@@ -74,6 +74,8 @@ pub enum Event {
     Key(KeyEvent),
     Mouse(MouseEvent),
     Resize(u16, u16),
+    FocusGained,
+    FocusLost,
 }
 
 static INPUT_BUF: Mutex<VecDeque<u8>> = Mutex::new(VecDeque::new());
@@ -312,6 +314,13 @@ fn parse_csi(bytes: &[u8]) -> (Option<Event>, usize) {
     let params = std::str::from_utf8(&bytes[2..end]).unwrap_or("");
     let consumed = end + 1;
 
+    if params.is_empty() && final_byte == b'I' {
+        return (Some(Event::FocusGained), consumed);
+    }
+    if params.is_empty() && final_byte == b'O' {
+        return (Some(Event::FocusLost), consumed);
+    }
+
     let mut parts = params.split(';');
     let first_num = parts.next().and_then(|s| s.parse::<u16>().ok());
     let mod_num = parts.next().and_then(|s| s.parse::<u16>().ok());
@@ -467,6 +476,8 @@ mod tests {
                 3
             )
         );
+        assert_eq!(parse_next_event(b"\x1b[I"), (Some(Event::FocusGained), 3));
+        assert_eq!(parse_next_event(b"\x1b[O"), (Some(Event::FocusLost), 3));
         assert_eq!(
             parse_next_event("ş".as_bytes()),
             (

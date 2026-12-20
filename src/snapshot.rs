@@ -533,6 +533,7 @@ pub fn apply_replay_frame(state: &mut AppState, frames: &[FlightFrame], idx: usi
             load_average: current.load_avg,
             uptime: current.uptime,
             mem_details: None,
+            self_overhead: Default::default(),
         },
         temperatures: SystemTemperatures {
             cpu_temp: current.cpu_temp,

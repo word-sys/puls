@@ -25,8 +25,8 @@ use std::time::{Duration, Instant};
 use crate::term::{
     event::{self, Event, KeyCode, KeyModifiers, MouseButton, MouseEvent, MouseEventKind},
     terminal::{
-        disable_mouse_capture, disable_raw_mode, enable_mouse_capture, enable_raw_mode,
-        enter_alternate_screen, leave_alternate_screen,
+        disable_focus_events, disable_mouse_capture, disable_raw_mode, enable_focus_events,
+        enable_mouse_capture, enable_raw_mode, enter_alternate_screen, leave_alternate_screen,
     },
     Terminal,
 };
@@ -101,12 +101,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut stdout = io::stdout();
     enter_alternate_screen(&mut stdout)?;
     enable_mouse_capture(&mut stdout)?;
+    enable_focus_events(&mut stdout)?;
     let mut terminal = Terminal::new(stdout)?;
 
     let original_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |panic_info| {
         let _ = disable_raw_mode();
         let mut out = io::stdout();
+        let _ = disable_focus_events(&mut out);
         let _ = disable_mouse_capture(&mut out);
         let _ = leave_alternate_screen(&mut out);
         original_hook(panic_info);
@@ -125,6 +127,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         state.default_tab = config.default_tab;
         state.transparent_background = config.transparent_background;
         state.refresh_rate_ms = config.refresh_rate_ms;
+        state.terminal_focused = true;
 
         if config.safe_mode {
             state
@@ -185,6 +188,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     disable_raw_mode()?;
+    disable_focus_events(terminal.backend_mut())?;
     disable_mouse_capture(terminal.backend_mut())?;
     leave_alternate_screen(terminal.backend_mut())?;
     terminal.show_cursor()?;

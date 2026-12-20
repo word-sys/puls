@@ -494,6 +494,7 @@ pub fn parse_mounts(content: &str) -> Vec<MountEntry> {
     mounts
 }
 
+#[cfg(test)]
 pub fn read_mounts() -> Vec<MountEntry> {
     fs::read_to_string("/proc/mounts")
         .map(|s| parse_mounts(&s))

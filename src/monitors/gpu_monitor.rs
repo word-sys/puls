@@ -35,16 +35,20 @@ impl GpuMonitor {
         }
     }
 
-    pub fn get_gpu_info(&mut self, allow_wake: bool) -> Result<Vec<GpuInfo>, String> {
+    pub fn get_gpu_info(
+        &mut self,
+        allow_wake: bool,
+        include_processes: bool,
+    ) -> Result<Vec<GpuInfo>, String> {
         let mut gpus = Vec::new();
         let mut errors = Vec::new();
 
-        match self.get_nvidia_gpus(allow_wake) {
+        match self.get_nvidia_gpus(allow_wake, include_processes) {
             Ok(mut nvidia_gpus) => gpus.append(&mut nvidia_gpus),
             Err(e) => errors.push(format!("NVIDIA: {}", e)),
         }
 
-        match self.get_drm_gpus(allow_wake) {
+        match self.get_drm_gpus(allow_wake, include_processes) {
             Ok(mut drm_gpus) => gpus.append(&mut drm_gpus),
             Err(e) => errors.push(format!("DRM: {}", e)),
         }
@@ -132,7 +136,11 @@ impl GpuMonitor {
         }
     }
 
-    fn get_nvidia_gpus(&mut self, allow_wake: bool) -> Result<Vec<GpuInfo>, String> {
+    fn get_nvidia_gpus(
+        &mut self,
+        allow_wake: bool,
+        include_processes: bool,
+    ) -> Result<Vec<GpuInfo>, String> {
         if !allow_wake {
             if let Some(suspended) = self.suspended_nvidia_gpus_if_all_asleep() {
                 return Ok(suspended);
@@ -140,7 +148,7 @@ impl GpuMonitor {
         }
 
         if let Some(ref client) = self.nvml {
-            if let Ok(gpus) = client.query_gpus() {
+            if let Ok(gpus) = client.query_gpus(include_processes) {
                 if !gpus.is_empty() {
                     return Ok(gpus);
                 }
@@ -184,7 +192,7 @@ impl GpuMonitor {
             }
         }
 
-        if !gpus.is_empty() {
+        if include_processes && !gpus.is_empty() {
             if let Ok(pmon_out) = Command::new("nvidia-smi")
                 .args(["pmon", "-c", "1", "-s", "um"])
                 .output()
@@ -212,7 +220,11 @@ impl GpuMonitor {
         Ok(gpus)
     }
 
-    fn get_drm_gpus(&mut self, allow_wake: bool) -> Result<Vec<GpuInfo>, String> {
+    fn get_drm_gpus(
+        &mut self,
+        allow_wake: bool,
+        include_processes: bool,
+    ) -> Result<Vec<GpuInfo>, String> {
         let mut gpus = Vec::new();
         let drm_path = Path::new("/sys/class/drm");
 
@@ -239,13 +251,19 @@ impl GpuMonitor {
                 if let Ok(vendor_str) = fs::read_to_string(device_path.join("vendor")) {
                     let vendor_id = vendor_str.trim().to_ascii_lowercase();
                     if vendor_id == "0x1002" {
-                        if let Ok(gpu) = self.parse_amd_gpu(&device_path, &name, allow_wake) {
+                        if let Ok(gpu) =
+                            self.parse_amd_gpu(&device_path, &name, allow_wake, include_processes)
+                        {
                             gpus.push(gpu);
                         }
                     } else if vendor_id == "0x8086" {
-                        if let Ok(gpu) =
-                            self.parse_intel_gpu(&path, &device_path, &name, allow_wake)
-                        {
+                        if let Ok(gpu) = self.parse_intel_gpu(
+                            &path,
+                            &device_path,
+                            &name,
+                            allow_wake,
+                            include_processes,
+                        ) {
                             gpus.push(gpu);
                         }
                     }
@@ -302,6 +320,7 @@ impl GpuMonitor {
         device_path: &Path,
         card_name: &str,
         allow_wake: bool,
+        include_processes: bool,
     ) -> Result<GpuInfo, String> {
         let dev_id = fs::read_to_string(device_path.join("device"))
             .unwrap_or_default()
@@ -452,9 +471,14 @@ impl GpuMonitor {
         let (edge_temp, junction_temp, vram_temp) = self.find_amd_hwmon_temps(device_path);
         let temperature = edge_temp.or_else(|| self.find_hwmon_temp(device_path));
 
-        let scan = nvml::scan_drm_gpu_clients(&[&driver_name], pci_bus_id.as_deref());
-        let (_fd_util, enc_util, fd_dec_util) =
-            self.compute_drm_engine_busy_pct(&format!("amd_{}", card_name), &scan.client_engines);
+        let (scan, enc_util, fd_dec_util) = if include_processes {
+            let scan = nvml::scan_drm_gpu_clients(&[&driver_name], pci_bus_id.as_deref());
+            let (_fd_util, enc_util, fd_dec_util) = self
+                .compute_drm_engine_busy_pct(&format!("amd_{}", card_name), &scan.client_engines);
+            (scan, enc_util, fd_dec_util)
+        } else {
+            (nvml::DrmScanResult::default(), None, None)
+        };
         let dec_util = fd_dec_util.or_else(|| {
             fs::read_to_string(device_path.join("vcn_busy_percent"))
                 .ok()
@@ -641,6 +665,7 @@ impl GpuMonitor {
         device_path: &Path,
         card_name: &str,
         allow_wake: bool,
+        include_processes: bool,
     ) -> Result<GpuInfo, String> {
         let dev_id = fs::read_to_string(device_path.join("device"))
             .unwrap_or_default()
@@ -730,9 +755,14 @@ impl GpuMonitor {
             ))
         });
 
-        let scan = nvml::scan_drm_gpu_clients(&[&driver_name], pci_bus_id.as_deref());
-        let (fd_util, enc_util, dec_util) =
-            self.compute_drm_engine_busy_pct(&format!("intel_{}", card_name), &scan.client_engines);
+        let (scan, fd_util, enc_util, dec_util) = if include_processes {
+            let scan = nvml::scan_drm_gpu_clients(&[&driver_name], pci_bus_id.as_deref());
+            let (fd_util, enc_util, dec_util) = self
+                .compute_drm_engine_busy_pct(&format!("intel_{}", card_name), &scan.client_engines);
+            (scan, fd_util, enc_util, dec_util)
+        } else {
+            (nvml::DrmScanResult::default(), None, None, None)
+        };
 
         let utilization = fd_util
             .or(rc6_util)
@@ -1828,7 +1858,7 @@ mod tests {
 
         let mut monitor = GpuMonitor::new();
         let gpu = monitor
-            .parse_amd_gpu(&dir, "card99", true)
+            .parse_amd_gpu(&dir, "card99", true, true)
             .expect("amd parse failed");
         assert_eq!(gpu.temperature, Some(61));
         assert_eq!(gpu.junction_temp, Some(78));
@@ -1880,7 +1910,7 @@ mod tests {
 
         let mut monitor = GpuMonitor::new();
         let gpu = monitor
-            .parse_intel_gpu(&card, &dev, "card98", true)
+            .parse_intel_gpu(&card, &dev, "card98", true, true)
             .expect("xe parse failed");
         assert_eq!(gpu.driver_version, "xe");
         assert_eq!(gpu.graphics_clock, 1200);
@@ -1931,7 +1961,7 @@ mod tests {
     #[test]
     fn test_gpu_monitor_query() {
         let mut monitor = GpuMonitor::new();
-        if let Ok(gpus) = monitor.get_gpu_info(true) {
+        if let Ok(gpus) = monitor.get_gpu_info(true, true) {
             for gpu in gpus {
                 assert!(!gpu.name.is_empty());
                 assert!(!gpu.brand.is_empty());

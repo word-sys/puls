@@ -314,6 +314,25 @@ impl From<Cli> for AppConfig {
     }
 }
 
+pub fn compute_adaptive_ui_interval_ms(idle_ms: u64, focused: bool, active_ms: u64) -> u64 {
+    if !focused {
+        250
+    } else if idle_ms < 2_000 {
+        active_ms.max(16)
+    } else {
+        150
+    }
+}
+
+pub fn compute_adaptive_collection_ms(base_ms: u64, focused: bool) -> u64 {
+    let base = base_ms.max(100);
+    if focused {
+        base
+    } else {
+        base.saturating_mul(2).min(5000)
+    }
+}
+
 impl AppConfig {
     pub fn get_operation_timeout(&self) -> std::time::Duration {
         std::time::Duration::from_millis(self.refresh_rate_ms / 2)
@@ -367,5 +386,16 @@ mod tests {
         assert_eq!(parsed.transparent_background, Some(true));
 
         let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_adaptive_refresh_intervals() {
+        assert_eq!(compute_adaptive_ui_interval_ms(100, true, 33), 33);
+        assert_eq!(compute_adaptive_ui_interval_ms(5_000, true, 33), 150);
+        assert_eq!(compute_adaptive_ui_interval_ms(100, false, 33), 250);
+        assert_eq!(compute_adaptive_collection_ms(1000, true), 1000);
+        assert_eq!(compute_adaptive_collection_ms(1000, false), 2000);
+        assert_eq!(compute_adaptive_collection_ms(4000, false), 5000);
+        assert_eq!(compute_adaptive_collection_ms(50, true), 100);
     }
 }

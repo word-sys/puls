@@ -23,6 +23,8 @@ pub struct DataCollector {
     power_monitor: PowerMonitor,
     numa_monitor: NumaMonitor,
     config: AppConfig,
+    gpu_skip_counter: u8,
+    cached_gpu_util: Option<u32>,
 }
 
 impl DataCollector {
@@ -34,6 +36,8 @@ impl DataCollector {
             power_monitor: PowerMonitor::new(),
             numa_monitor: NumaMonitor::new(),
             config,
+            gpu_skip_counter: 0,
+            cached_gpu_util: None,
         }
     }
 
@@ -91,10 +95,17 @@ impl DataCollector {
             .system_monitor
             .collect_disk_metrics(active_tab == 4 || active_tab == 0);
 
-        let networks = if self.config.enable_network_monitoring {
-            self.system_monitor.get_networks()
+        let (networks, total_net_down, total_net_up) = if self.config.enable_network_monitoring {
+            if active_tab == 0 || active_tab == 5 {
+                let nets = self.system_monitor.get_networks();
+                let (down, up) = self.system_monitor.calculate_total_network_io(&nets);
+                (nets, down, up)
+            } else {
+                let (down, up) = self.system_monitor.collect_network_totals_only();
+                (Vec::new(), down, up)
+            }
         } else {
-            Vec::new()
+            (Vec::new(), 0, 0)
         };
 
         let sockets = if active_tab == 5 && self.config.enable_network_monitoring {
@@ -102,9 +113,6 @@ impl DataCollector {
         } else {
             Vec::new()
         };
-
-        let (total_net_down, total_net_up) =
-            self.system_monitor.calculate_total_network_io(&networks);
 
         let (containers, docker_error) =
             if self.config.enable_docker && (active_tab == 11 || active_tab == 0) {
@@ -123,39 +131,48 @@ impl DataCollector {
                 (Vec::new(), None)
             };
 
-        let gpus = if !self.config.enable_gpu_monitoring {
-            Err("GPU monitoring disabled by configuration".to_string())
+        let gpu_visible = active_tab == 0 || active_tab == 1 || active_tab == 6;
+        let (gpus, gpu_util) = if !self.config.enable_gpu_monitoring {
+            (
+                Err("GPU monitoring disabled by configuration".to_string()),
+                None,
+            )
         } else if !self.gpu_monitor.is_available() {
-            Err("GPU monitoring unavailable".to_string())
+            (Err("GPU monitoring unavailable".to_string()), None)
+        } else if gpu_visible {
+            self.gpu_skip_counter = 0;
+            let res = self
+                .gpu_monitor
+                .get_gpu_info(active_tab == 6, active_tab == 6 || active_tab == 0);
+            let util = match &res {
+                Ok(gpu_list) => {
+                    self.gpu_monitor
+                        .update_gpu_history(gpu_list, self.config.history_length);
+                    self.gpu_monitor.get_primary_gpu_utilization(gpu_list)
+                }
+                Err(_) => None,
+            };
+            self.cached_gpu_util = util;
+            (res, util)
         } else {
-            self.gpu_monitor.get_gpu_info(active_tab == 6)
+            #[allow(clippy::manual_is_multiple_of)]
+            let refresh_now = self.gpu_skip_counter % 3 == 0;
+            self.gpu_skip_counter = self.gpu_skip_counter.wrapping_add(1);
+            if refresh_now {
+                if let Ok(gpu_list) = self.gpu_monitor.get_gpu_info(false, false) {
+                    self.gpu_monitor
+                        .update_gpu_history(&gpu_list, self.config.history_length);
+                    self.cached_gpu_util = self.gpu_monitor.get_primary_gpu_utilization(&gpu_list);
+                }
+            }
+            (Err("Not on GPU tab".to_string()), self.cached_gpu_util)
         };
 
-        let gpu_util = match &gpus {
-            Ok(gpu_list) => self.gpu_monitor.get_primary_gpu_utilization(gpu_list),
-            Err(_) => None,
-        };
-
-        if let Ok(ref gpu_list) = gpus {
-            self.gpu_monitor
-                .update_gpu_history(gpu_list, self.config.history_length);
-        }
-
-        let (temperatures, sensors) = (
-            self.system_monitor.get_temperatures(),
-            self.system_monitor.get_sensors(),
-        );
-
-        let networks = if active_tab == 5 || active_tab == 0 {
-            networks
+        let temperatures = self.system_monitor.get_temperatures();
+        let sensors = if active_tab == 12 {
+            self.system_monitor.get_sensors()
         } else {
             Vec::new()
-        };
-
-        let gpus = if active_tab == 6 || active_tab == 0 || active_tab == 1 {
-            gpus
-        } else {
-            Err("Not on GPU tab".to_string())
         };
 
         let mut global_usage = self.system_monitor.get_global_usage(
@@ -213,12 +230,32 @@ impl DataCollector {
         global_usage.disk_write_history = prev_global_usage.disk_write_history;
         global_usage.gpu_history = prev_global_usage.gpu_history;
 
-        let battery = self.power_monitor.get_battery_info();
-        let reboot_required = std::path::Path::new("/var/run/reboot-required").exists()
-            || std::path::Path::new("/run/reboot-required").exists();
-        let numa_nodes = self.numa_monitor.get_numa_nodes();
-        let pressure = crate::sys::procfs::read_pressure_stall_info();
-        let zram_devices = crate::sys::sysfs::read_zram_devices();
+        let battery = if active_tab == 1 || active_tab == 12 {
+            self.power_monitor.get_battery_info()
+        } else {
+            None
+        };
+        let reboot_required = if active_tab == 1 || active_tab == 7 {
+            std::path::Path::new("/var/run/reboot-required").exists()
+                || std::path::Path::new("/run/reboot-required").exists()
+        } else {
+            false
+        };
+        let numa_nodes = if active_tab == 2 {
+            self.numa_monitor.get_numa_nodes()
+        } else {
+            Vec::new()
+        };
+        let pressure = if matches!(active_tab, 0 | 2 | 3 | 4) {
+            crate::sys::procfs::read_pressure_stall_info()
+        } else {
+            crate::types::PressureStallInfo::default()
+        };
+        let zram_devices = if matches!(active_tab, 0 | 3 | 4) {
+            crate::sys::sysfs::read_zram_devices()
+        } else {
+            Vec::new()
+        };
 
         DynamicData {
             processes,

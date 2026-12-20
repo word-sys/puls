@@ -7,9 +7,67 @@ use crate::term::sys;
 use crate::term::text::{char_width, Line, Span};
 use crate::term::widgets::{StatefulWidget, Widget};
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CellSymbol {
+    buf: [u8; 4],
+    len: u8,
+}
+
+impl CellSymbol {
+    pub const SPACE: Self = Self {
+        buf: [b' ', 0, 0, 0],
+        len: 1,
+    };
+
+    pub const EMPTY: Self = Self {
+        buf: [0; 4],
+        len: 0,
+    };
+
+    pub fn set_char(&mut self, ch: char) {
+        self.buf = [0; 4];
+        let encoded = ch.encode_utf8(&mut self.buf);
+        self.len = encoded.len() as u8;
+    }
+
+    pub fn clear(&mut self) {
+        *self = Self::EMPTY;
+    }
+
+    pub fn push(&mut self, ch: char) {
+        self.set_char(ch);
+    }
+
+    pub fn as_str(&self) -> &str {
+        std::str::from_utf8(&self.buf[..self.len as usize]).unwrap_or(" ")
+    }
+
+    pub fn chars(&self) -> std::str::Chars<'_> {
+        self.as_str().chars()
+    }
+}
+
+impl Default for CellSymbol {
+    fn default() -> Self {
+        Self::SPACE
+    }
+}
+
+impl PartialEq<&str> for CellSymbol {
+    fn eq(&self, other: &&str) -> bool {
+        self.as_str() == *other
+    }
+}
+
+impl PartialEq<str> for CellSymbol {
+    fn eq(&self, other: &str) -> bool {
+        self.as_str() == other
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BufferCell {
-    pub symbol: String,
+    pub symbol: CellSymbol,
     pub fg: Color,
     pub bg: Color,
     pub modifier: Modifier,
@@ -19,7 +77,7 @@ pub struct BufferCell {
 impl Default for BufferCell {
     fn default() -> Self {
         Self {
-            symbol: " ".to_string(),
+            symbol: CellSymbol::SPACE,
             fg: Color::Reset,
             bg: Color::Reset,
             modifier: Modifier::NONE,
@@ -30,12 +88,7 @@ impl Default for BufferCell {
 
 impl BufferCell {
     pub fn reset(&mut self) {
-        self.symbol.clear();
-        self.symbol.push(' ');
-        self.fg = Color::Reset;
-        self.bg = Color::Reset;
-        self.modifier = Modifier::NONE;
-        self.skip = false;
+        *self = Self::default();
     }
 
     pub fn set_style(&mut self, style: Style) {
@@ -65,16 +118,14 @@ impl Buffer {
     }
 
     pub fn reset(&mut self) {
-        for cell in &mut self.cells {
-            cell.reset();
-        }
+        self.cells.fill(BufferCell::default());
     }
 
     pub fn resize(&mut self, area: Rect) {
         self.area = area;
         let len = area.width as usize * area.height as usize;
         self.cells.clear();
-        self.cells.resize_with(len, BufferCell::default);
+        self.cells.resize(len, BufferCell::default());
     }
 
     fn index_of(&self, x: u16, y: u16) -> Option<usize> {
@@ -346,7 +397,7 @@ pub fn emit_diff(prev: &Buffer, curr: &Buffer, full: bool, out: &mut String) {
                 cur_bg = cell.bg;
             }
 
-            out.push_str(&cell.symbol);
+            out.push_str(cell.symbol.as_str());
             let adv = cell
                 .symbol
                 .chars()
@@ -387,5 +438,22 @@ mod tests {
         assert!(out.contains("HI"));
 
         assert_eq!(out.matches("\x1b[").count(), 4);
+    }
+
+    #[test]
+    fn test_cell_symbol_inline_utf8_and_size() {
+        let mut sym = CellSymbol::default();
+        assert_eq!(sym, " ");
+        sym.set_char('A');
+        assert_eq!(sym.as_str(), "A");
+        sym.set_char('╭');
+        assert_eq!(sym.as_str(), "╭");
+        sym.set_char('⣿');
+        assert_eq!(sym.as_str(), "⣿");
+        sym.set_char('🚀');
+        assert_eq!(sym.as_str(), "🚀");
+        sym.clear();
+        assert_eq!(sym.as_str(), "");
+        assert!(std::mem::size_of::<BufferCell>() <= 24);
     }
 }

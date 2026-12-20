@@ -414,10 +414,21 @@ pub(super) fn render_footer(f: &mut Frame, state: &AppState, area: Rect, transla
         Style::default().fg(Color::DarkGray)
     };
 
+    let self_overhead_str = if area.width >= 90 && usage.self_overhead.rss_bytes > 0 {
+        format!(
+            " | PULS: {:.1}% / {}",
+            usage.self_overhead.cpu_percent,
+            format_size(usage.self_overhead.rss_bytes)
+        )
+    } else {
+        String::new()
+    };
+
     let footer_msg = format!(
-        "{} | [E] Export | {}",
+        "{} | [E] Export | {}{}",
         alert_text,
-        translator.t("help.settings_badge")
+        translator.t("help.settings_badge"),
+        self_overhead_str
     );
     let footer = Paragraph::new(footer_msg)
         .style(footer_style)
