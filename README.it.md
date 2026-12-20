@@ -47,7 +47,7 @@ PULS v0.10.1 è basato interamente sulla libreria standard Rust e sulle interfac
 *   **Memoria, ZRAM e PSI**: Indicatori RAM e Swap affiancati, grafico Braille live, ripartizione visiva (Attiva, Cache, Disponibile, Swap), compressione ZRAM, dettagli DIMM SMBIOS e PSI memoria.
 *   **Archiviazione, Latenza e Inode**: Dashboard multipannello con schede volume, velocità I/O, `await_ms`/`busy_pct`, scheduler I/O, temperature NVMe/SMART, PSI I/O e inode (`statvfs`).
 *   **Rete e Ispettore Socket**: Banda interfaccia, velocità/MTU, segnale Wi-Fi (`/proc/net/wireless`), code `TxQ/RxQ`, ritrasmissioni TCP, filtro `/` e salto diretto al PID (`Enter`).
-*   **GPU NVIDIA, AMD e Intel**: Utilizzo, VRAM, clock, temperature, RPM ventola, PCIe, limiti di potenza, throttling e VRAM per PID.
+*   **GPU NVIDIA, AMD e Intel**: Selezione multi-GPU (`Sin`/`Des`) tramite NVML dinamico / `nvidia-smi` (`pmon`) e DRM/hwmon nativo (`i915`/`xe` RC6 e RAPL `uncore`, `amdgpu` sensori per etichetta, profilo DPM, tensione e GTT, nomi `pci.ids`, stato `D3cold`) con clock (`att`/`max`), temperature (`N/A` senza sensore), Enc/Dec %, PCIe/throughput, limiti di potenza, throttling e tabella VRAM/GTT per PID.
 *   **Alimentazione e Sensori**: Salute batteria, watt, voltaggio, cicli, stato AC e sensori hwmon raggruppati.
 
 ### 2. Processi, Servizi, Log e Snapshot

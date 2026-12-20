@@ -128,7 +128,7 @@ impl DataCollector {
         } else if !self.gpu_monitor.is_available() {
             Err("GPU monitoring unavailable".to_string())
         } else {
-            self.gpu_monitor.get_gpu_info()
+            self.gpu_monitor.get_gpu_info(active_tab == 6)
         };
 
         let gpu_util = match &gpus {

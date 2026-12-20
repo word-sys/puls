@@ -47,7 +47,7 @@ PULS v0.10.1 basiert vollständig auf der Rust-Standardbibliothek und direkten L
 *   **Speicher, ZRAM & PSI**: Nebeneinanderliegende RAM- & Swap-Anzeigen, Live-Braille-Verlaufsdiagramm, visuelle Speicherzusammensetzung, ZRAM-Kompression, SMBIOS-DIMM-Details und Memory-PSI.
 *   **Speicher, Latenz & Inodes**: Multi-Panel-Storage-Dashboard, Volume-Kapazitätskarten, `/proc/diskstats` `await_ms`/`busy_pct`, I/O-Scheduler, NVMe/SMART-Temperaturen, I/O-PSI und Inodes (`statvfs`).
 *   **Netzwerk & Socket-Inspektor**: Bandbreite, Link-Speed/MTU, WLAN-Signal (`/proc/net/wireless`), `TxQ/RxQ`-Warteschlangen, TCP-Retransmits, Live-`/`-Filter und `Enter`-Sprung zur Prozess-PID.
-*   **NVIDIA-, AMD- & Intel-GPUs**: Auslastung, VRAM, Taktraten, Temperaturen, Lüfter-RPM, PCIe-Generation/Breite, Leistungslimits, Throttling und Pro-PID-VRAM.
+*   **NVIDIA-, AMD- & Intel-GPUs**: Multi-GPU-Umschaltung (`Links`/`Rechts`) über dynamisches NVML / `nvidia-smi` (`pmon`-Prozesse) und natives DRM/hwmon (`i915`/`xe` RC6-Auslastung & RAPL-`uncore`, `amdgpu` Label-Sensoren, DPM-Profil, Spannung & GTT, `pci.ids`-Namen, `D3cold`-Status) mit Taktraten (`akt`/`max`), Temperaturen (`N/A` ohne Sensor), Enc/Dec %, PCIe-Link/Durchsatz, Leistungslimits, Throttling und Pro-PID-VRAM/GTT-Tabelle.
 *   **Stromversorgung & Sensoren**: Akkugesundheit, Leistung (Watt), Spannung, Ladezyklen, Netzteilstatus und gruppierte hwmon-Sensoren.
 
 ### 2. Prozesse, Dienste, Logs & Snapshots

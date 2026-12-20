@@ -47,7 +47,7 @@ PULS v0.10.1 está construido íntegramente sobre la biblioteca estándar de Rus
 *   **Memoria, ZRAM y PSI**: Medidores de RAM y Swap en paralelo, gráfico Braille en vivo, desglose visual (Activo, Caché, Disponible, Swap), compresión ZRAM, detalles DIMM SMBIOS y PSI de memoria.
 *   **Almacenamiento, Latencia e Inodos**: Panel multipanel con tarjetas de capacidad, tasas de E/S, `await_ms`/`busy_pct`, planificador de E/S, temperaturas NVMe/SMART, PSI de E/S e inodos (`statvfs`).
 *   **Red e Inspector de Sockets**: Ancho de banda, velocidad/MTU, señal Wi-Fi (`/proc/net/wireless`), colas `TxQ/RxQ`, retransmisiones TCP, filtro `/` y salto directo al PID (`Enter`).
-*   **GPUs NVIDIA, AMD e Intel**: Utilización, VRAM, relojes, temperaturas, RPM de ventilador, PCIe, límites de energía, throttling y VRAM por PID.
+*   **GPUs NVIDIA, AMD e Intel**: Cambio multi-GPU (`Izq`/`Der`) mediante NVML dinámico / `nvidia-smi` (`pmon`) y DRM/hwmon nativo (`i915`/`xe` RC6 y RAPL `uncore`, `amdgpu` sensores por etiqueta, perfil DPM, voltaje y GTT, nombres `pci.ids`, estado `D3cold`) con relojes (`actual`/`máx`), temperaturas (`N/A` sin sensor), Enc/Dec %, PCIe/rendimiento, límites de energía, throttling y tabla VRAM/GTT por PID.
 *   **Energía y Sensores**: Salud de batería, vatios, voltaje, ciclos, estado de CA y sensores hwmon agrupados.
 
 ### 2. Procesos, Servicios, Registros y Snapshots

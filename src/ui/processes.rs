@@ -68,17 +68,23 @@ pub(super) fn render_system_status(
 
     let gpu_str = if let Ok(gpus) = &state.dynamic_data.gpus {
         if let Some(gpu) = gpus.first() {
-            let gpu_temp_str =
-                crate::utils::format_temp_int(gpu.temperature as f32, state.temp_unit_fahrenheit);
-            if gpu.is_throttling {
-                format!(
-                    " | GPU: {}% ({} [{}])",
-                    gpu.utilization,
-                    gpu_temp_str,
-                    translator.t("overview.throttled")
-                )
+            if gpu.runtime_suspended {
+                " | GPU: D3cold".to_string()
             } else {
-                format!(" | GPU: {}% ({})", gpu.utilization, gpu_temp_str)
+                let gpu_temp_str = gpu
+                    .temperature
+                    .map(|t| crate::utils::format_temp_int(t as f32, state.temp_unit_fahrenheit))
+                    .unwrap_or_else(|| "N/A".to_string());
+                if gpu.is_throttling {
+                    format!(
+                        " | GPU: {}% ({} [{}])",
+                        gpu.utilization,
+                        gpu_temp_str,
+                        translator.t("overview.throttled")
+                    )
+                } else {
+                    format!(" | GPU: {}% ({})", gpu.utilization, gpu_temp_str)
+                }
             }
         } else {
             String::new()

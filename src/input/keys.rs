@@ -73,6 +73,10 @@ pub(crate) fn handle_key_event(
         return Ok(quit);
     }
 
+    if let Some(quit) = handle_gpu_keys(&mut state, key) {
+        return Ok(quit);
+    }
+
     if let Some(quit) = handle_process_action_keys(&mut state, key) {
         return Ok(quit);
     }

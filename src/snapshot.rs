@@ -124,19 +124,57 @@ pub fn render_snapshot_json(system_info: &[(String, String)], data: &DynamicData
 
     out.push_str("  \"gpus\": [");
     if let Ok(ref gpus) = data.gpus {
+        let opt_u32 = |v: Option<u32>| v.map(|x| x.to_string()).unwrap_or_else(|| "null".into());
+        let opt_u64 = |v: Option<u64>| v.map(|x| x.to_string()).unwrap_or_else(|| "null".into());
+        let opt_str = |v: &Option<String>| {
+            v.as_deref()
+                .map(json_escape)
+                .unwrap_or_else(|| "null".into())
+        };
         for (i, g) in gpus.iter().enumerate() {
             if i > 0 {
                 out.push(',');
             }
+            let procs_json: Vec<String> = g
+                .gpu_processes
+                .iter()
+                .map(|p| {
+                    format!(
+                        "{{\"pid\": {}, \"name\": {}, \"kind\": {}, \"vram_bytes\": {}, \"gtt_bytes\": {}}}",
+                        p.pid,
+                        json_escape(&p.name),
+                        json_escape(&p.kind),
+                        p.vram_bytes,
+                        p.gtt_bytes
+                    )
+                })
+                .collect();
             out.push_str(&format!(
-                "\n    {{\"name\": {}, \"brand\": {}, \"util\": {}, \"mem_used\": {}, \"mem_total\": {}, \"temp\": {}, \"power_mw\": {}}}",
+                "\n    {{\"name\": {}, \"brand\": {}, \"bus_id\": {}, \"driver\": {}, \"pstate\": {}, \"util\": {}, \"enc_util\": {}, \"dec_util\": {}, \"mem_used\": {}, \"mem_total\": {}, \"gtt_used\": {}, \"gtt_total\": {}, \"temp\": {}, \"mem_temp\": {}, \"junction_temp\": {}, \"core_mhz\": {}, \"max_core_mhz\": {}, \"mem_mhz\": {}, \"max_mem_mhz\": {}, \"power_mw\": {}, \"power_limit_mw\": {}, \"voltage_mv\": {}, \"runtime_suspended\": {}, \"procs\": [{}]}}",
                 json_escape(&g.name),
                 json_escape(&g.brand),
+                opt_str(&g.pci_bus_id),
+                json_escape(&g.driver_version),
+                opt_str(&g.pstate),
                 g.utilization,
+                opt_u32(g.encoder_utilization),
+                opt_u32(g.decoder_utilization),
                 g.memory_used,
                 g.memory_total,
-                g.temperature,
-                g.power_usage
+                opt_u64(g.gtt_used),
+                opt_u64(g.gtt_total),
+                opt_u32(g.temperature),
+                opt_u32(g.memory_temperature),
+                opt_u32(g.junction_temp),
+                g.graphics_clock,
+                opt_u32(g.max_graphics_clock),
+                g.memory_clock,
+                opt_u32(g.max_memory_clock),
+                g.power_usage,
+                opt_u32(g.power_limit),
+                opt_u32(g.voltage_mv),
+                g.runtime_suspended,
+                procs_json.join(", ")
             ));
         }
     }
@@ -187,6 +225,33 @@ pub fn render_snapshot_markdown(system_info: &[(String, String)], data: &Dynamic
             data.pressure.memory.some_avg10,
             data.pressure.io.some_avg10
         ));
+    }
+    if let Ok(ref gpus) = data.gpus {
+        if !gpus.is_empty() {
+            md.push_str("\n## GPUs\n| GPU | Brand | Util | Temp | Memory | Power | Driver |\n| :--- | :--- | ---: | ---: | ---: | ---: | :--- |\n");
+            for g in gpus {
+                let temp = g
+                    .temperature
+                    .map(|t| format!("{}°C", t))
+                    .unwrap_or_else(|| "N/A".to_string());
+                let power = if g.runtime_suspended {
+                    "D3cold".to_string()
+                } else {
+                    format!("{:.1} W", g.power_usage as f64 / 1000.0)
+                };
+                md.push_str(&format!(
+                    "| {} | {} | {}% | {} | {} / {} | {} | {} |\n",
+                    g.name,
+                    g.brand,
+                    g.utilization,
+                    temp,
+                    format_size(g.memory_used),
+                    format_size(g.memory_total),
+                    power,
+                    g.driver_version
+                ));
+            }
+        }
     }
     md.push_str("\n## Top Processes\n| PID | Name | User | CPU% | Memory |\n| :--- | :--- | :--- | ---: | ---: |\n");
     for p in data.processes.iter().take(10) {

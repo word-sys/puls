@@ -44,6 +44,7 @@ pub(super) fn render_gpu_tab(
                 f,
                 gpus,
                 inner_area,
+                state.selected_gpu_idx,
                 theme,
                 state.temp_unit_fahrenheit,
                 translator,
@@ -62,6 +63,7 @@ pub(super) fn render_gpu_details(
     f: &mut Frame,
     gpus: &[crate::types::GpuInfo],
     area: Rect,
+    selected_idx: usize,
     theme: &crate::ui::colors::ColorScheme,
     fahrenheit: bool,
     translator: &Translator,
@@ -71,22 +73,45 @@ pub(super) fn render_gpu_details(
         return;
     }
 
-    let constraints: Vec<Constraint> = (0..num_gpus)
-        .map(|_| Constraint::Ratio(1, num_gpus as u32))
-        .collect();
+    let active_idx = selected_idx % num_gpus;
+    if num_gpus == 1 {
+        render_single_gpu(f, &gpus[0], area, 0, theme, fahrenheit, translator);
+        return;
+    }
 
-    let gpu_layout = Layout::default()
+    let chunks = Layout::default()
         .direction(Direction::Vertical)
-        .constraints(constraints)
+        .constraints([Constraint::Length(1), Constraint::Min(6)])
         .split(area);
 
+    let mut spans = Vec::with_capacity(num_gpus * 2);
     for (i, gpu) in gpus.iter().enumerate() {
-        if i >= gpu_layout.len() {
-            continue;
+        let short_name = truncate_string(&gpu.name, 26);
+        let label = format!(" [{}] {} {} ", i, gpu.brand, short_name);
+        let style = if i == active_idx {
+            Style::default()
+                .fg(Color::Black)
+                .bg(theme.highlight)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(theme.text_secondary)
+        };
+        spans.push(Span::styled(label, style));
+        if i + 1 < num_gpus {
+            spans.push(Span::styled(" | ", Style::default().fg(theme.border)));
         }
-
-        render_single_gpu(f, gpu, gpu_layout[i], i, theme, fahrenheit, translator);
     }
+    f.render_widget(Paragraph::new(Line::from(spans)), chunks[0]);
+
+    render_single_gpu(
+        f,
+        &gpus[active_idx],
+        chunks[1],
+        active_idx,
+        theme,
+        fahrenheit,
+        translator,
+    );
 }
 
 pub(super) fn render_single_gpu(
@@ -98,9 +123,19 @@ pub(super) fn render_single_gpu(
     fahrenheit: bool,
     translator: &Translator,
 ) {
-    let temp_str = crate::utils::format_temp_int(gpu.temperature as f32, fahrenheit);
+    let temp_str = gpu
+        .temperature
+        .map(|t| crate::utils::format_temp_int(t as f32, fahrenheit))
+        .unwrap_or_else(|| "N/A".to_string());
     let active_str = translator.t("status.active");
-    let title = if gpu.is_throttling {
+    let title = if gpu.runtime_suspended {
+        format!(
+            " GPU {} - {} [{}] ",
+            index,
+            temp_str,
+            translator.t("gpu.suspended")
+        )
+    } else if gpu.is_throttling {
         format!(
             " GPU {} - {} [{}: {}] ",
             index,
@@ -112,7 +147,9 @@ pub(super) fn render_single_gpu(
         format!(" GPU {} - {} ", index, temp_str)
     };
 
-    let border_color = if gpu.is_throttling {
+    let border_color = if gpu.runtime_suspended {
+        theme.text_secondary
+    } else if gpu.is_throttling {
         theme.warning
     } else {
         theme.border
@@ -132,13 +169,13 @@ pub(super) fn render_single_gpu(
         .constraints([
             Constraint::Length(1),
             Constraint::Length(1),
-            Constraint::Percentage(30),
-            Constraint::Percentage(30),
-            Constraint::Min(5),
+            Constraint::Percentage(26),
+            Constraint::Percentage(26),
+            Constraint::Min(6),
         ])
         .split(inner_area);
 
-    let name_line = Line::from(vec![
+    let mut header_spans = vec![
         Span::styled(
             format!("{} ", gpu.brand),
             Style::default()
@@ -146,8 +183,20 @@ pub(super) fn render_single_gpu(
                 .add_modifier(Modifier::BOLD),
         ),
         Span::styled(&gpu.name, Style::default().fg(theme.text)),
-    ]);
-    f.render_widget(Paragraph::new(name_line), layout[0]);
+    ];
+    if let Some(ref bus_id) = gpu.pci_bus_id {
+        header_spans.push(Span::styled(
+            format!(" [{}]", bus_id),
+            Style::default().fg(theme.text_secondary),
+        ));
+    }
+    if let Some(ref pstate) = gpu.pstate {
+        header_spans.push(Span::styled(
+            format!(" ({})", pstate),
+            Style::default().fg(theme.info),
+        ));
+    }
+    f.render_widget(Paragraph::new(Line::from(header_spans)), layout[0]);
 
     let util_color = get_usage_color(gpu.utilization as f32);
     let util_gauge = Gauge::default()
@@ -252,18 +301,37 @@ pub(super) fn render_single_gpu(
         (Some(gen), None) => Some(format!("Gen {}", gen)),
         _ => None,
     };
-    let pcie_str = match (cur_pcie, max_pcie) {
+    let mut pcie_str = match (cur_pcie, max_pcie) {
         (Some(cur), Some(max)) if cur != max => format!("{} (Max {})", cur, max),
         (Some(cur), Some(_)) => format!("{} (Max)", cur),
         (Some(cur), None) => cur,
         (None, Some(max)) => format!("Max {}", max),
         (None, None) => "N/A".to_string(),
     };
+    match (gpu.pcie_tx_kbps, gpu.pcie_rx_kbps) {
+        (Some(tx), Some(rx)) if tx > 0 || rx > 0 => {
+            pcie_str.push_str(&format!(
+                " (TX {:.1} / RX {:.1} MB/s)",
+                tx as f64 / 1024.0,
+                rx as f64 / 1024.0
+            ));
+        }
+        _ => {}
+    }
 
     let mem_util_str = gpu
         .memory_utilization
         .map(|u| format!("{}% (eng)", u))
         .unwrap_or_else(|| "N/A".to_string());
+
+    let core_clock_str = match gpu.max_graphics_clock {
+        Some(max_mhz) if max_mhz > 0 => format!("{} / {} MHz", gpu.graphics_clock, max_mhz),
+        _ => format!("{} MHz", gpu.graphics_clock),
+    };
+    let mem_clock_str = match gpu.max_memory_clock {
+        Some(max_mhz) if max_mhz > 0 => format!("{} / {} MHz", gpu.memory_clock, max_mhz),
+        _ => format!("{} MHz", gpu.memory_clock),
+    };
 
     let power_str = if let Some(limit) = gpu.power_limit {
         format!(
@@ -317,7 +385,7 @@ pub(super) fn render_single_gpu(
                 translator.t("gpu.core_clock"),
                 Style::default().fg(theme.accent),
             )),
-            Cell::from(format!("{} MHz", gpu.graphics_clock)),
+            Cell::from(core_clock_str),
         ]),
         Row::new(vec![
             Cell::from(Span::styled(
@@ -329,7 +397,7 @@ pub(super) fn render_single_gpu(
                 translator.t("gpu.mem_clock"),
                 Style::default().fg(theme.accent),
             )),
-            Cell::from(format!("{} MHz", gpu.memory_clock)),
+            Cell::from(mem_clock_str),
         ]),
         Row::new(vec![
             Cell::from(Span::styled(
@@ -362,12 +430,62 @@ pub(super) fn render_single_gpu(
             )),
             Cell::from(gpu.driver_version.clone()),
             Cell::from(Span::styled(
-                translator.t("gpu.brand"),
+                if gpu.pstate.is_some() {
+                    translator.t("gpu.pstate")
+                } else {
+                    translator.t("gpu.brand")
+                },
                 Style::default().fg(theme.accent),
             )),
-            Cell::from(gpu.brand.clone()),
+            Cell::from(gpu.pstate.clone().unwrap_or_else(|| gpu.brand.clone())),
         ]),
     ];
+
+    if gpu.encoder_utilization.is_some()
+        || gpu.decoder_utilization.is_some()
+        || gpu.voltage_mv.is_some()
+    {
+        let enc_dec = match (gpu.encoder_utilization, gpu.decoder_utilization) {
+            (Some(e), Some(d)) => format!("{}% / {}%", e, d),
+            (Some(e), None) => format!("{}% / N/A", e),
+            (None, Some(d)) => format!("N/A / {}%", d),
+            (None, None) => "N/A".to_string(),
+        };
+        let volt_str = gpu
+            .voltage_mv
+            .map(|mv| format!("{} mV", mv))
+            .unwrap_or_else(|| "N/A".to_string());
+        table_rows.push(Row::new(vec![
+            Cell::from(Span::styled(
+                translator.t("gpu.enc_dec"),
+                Style::default().fg(theme.accent),
+            )),
+            Cell::from(enc_dec),
+            Cell::from(Span::styled(
+                translator.t("gpu.voltage"),
+                Style::default().fg(theme.accent),
+            )),
+            Cell::from(volt_str),
+        ]));
+    }
+
+    if gpu.gtt_used.is_some() || gpu.gtt_total.is_some() {
+        let gtt_str = match (gpu.gtt_used, gpu.gtt_total) {
+            (Some(u), Some(t)) => format!("{} / {}", format_size(u), format_size(t)),
+            (Some(u), None) => format_size(u),
+            (None, Some(t)) => format!("N/A / {}", format_size(t)),
+            (None, None) => "N/A".to_string(),
+        };
+        table_rows.push(Row::new(vec![
+            Cell::from(Span::styled(
+                translator.t("gpu.shared_mem"),
+                Style::default().fg(theme.accent),
+            )),
+            Cell::from(gtt_str),
+            Cell::from(""),
+            Cell::from(""),
+        ]));
+    }
 
     if let Some(temp) = gpu.memory_temperature {
         table_rows.push(Row::new(vec![
@@ -381,12 +499,12 @@ pub(super) fn render_single_gpu(
                 Style::default().fg(theme.accent),
             )),
             Cell::from(
-                gpu.vram_temp
+                gpu.junction_temp
                     .map(|t| crate::utils::format_temp_int(t as f32, fahrenheit))
                     .unwrap_or_else(|| "N/A".to_string()),
             ),
         ]));
-    } else if let Some(junc) = gpu.vram_temp {
+    } else if let Some(junc) = gpu.junction_temp {
         table_rows.push(Row::new(vec![
             Cell::from(Span::styled(
                 translator.t("gpu.junction_temp"),
@@ -398,26 +516,16 @@ pub(super) fn render_single_gpu(
         ]));
     }
 
-    if !gpu.gpu_processes.is_empty() {
-        let top_procs: Vec<String> = gpu
-            .gpu_processes
-            .iter()
-            .take(3)
-            .map(|(pid, vram)| {
-                if *vram > 0 {
-                    format!("PID {} ({})", pid, format_size(*vram))
-                } else {
-                    format!("PID {}", pid)
-                }
-            })
-            .collect();
-        table_rows.push(Row::new(vec![
-            Cell::from(Span::styled("GPU Procs", Style::default().fg(theme.accent))),
-            Cell::from(format!("{} active", gpu.gpu_processes.len())),
-            Cell::from(Span::styled("Top VRAM", Style::default().fg(theme.accent))),
-            Cell::from(top_procs.join(", ")),
-        ]));
-    }
+    let show_proc_table = !gpu.gpu_processes.is_empty() && layout[4].height >= 10;
+    let (metrics_area, proc_area) = if show_proc_table {
+        let bottom = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([Constraint::Min(6), Constraint::Length(6)])
+            .split(layout[4]);
+        (bottom[0], Some(bottom[1]))
+    } else {
+        (layout[4], None)
+    };
 
     let table = Table::new(
         table_rows,
@@ -430,5 +538,83 @@ pub(super) fn render_single_gpu(
     )
     .block(Block::default().borders(Borders::NONE));
 
-    f.render_widget(table, layout[4]);
+    f.render_widget(table, metrics_area);
+
+    if let Some(p_area) = proc_area {
+        let header = Row::new(vec![
+            Cell::from(Span::styled(
+                "PID",
+                Style::default()
+                    .fg(theme.accent)
+                    .add_modifier(Modifier::BOLD),
+            )),
+            Cell::from(Span::styled(
+                translator.t("header.name"),
+                Style::default()
+                    .fg(theme.accent)
+                    .add_modifier(Modifier::BOLD),
+            )),
+            Cell::from(Span::styled(
+                translator.t("gpu.proc_type"),
+                Style::default()
+                    .fg(theme.accent)
+                    .add_modifier(Modifier::BOLD),
+            )),
+            Cell::from(Span::styled(
+                "VRAM",
+                Style::default()
+                    .fg(theme.accent)
+                    .add_modifier(Modifier::BOLD),
+            )),
+            Cell::from(Span::styled(
+                "GTT",
+                Style::default()
+                    .fg(theme.accent)
+                    .add_modifier(Modifier::BOLD),
+            )),
+        ]);
+
+        let proc_rows: Vec<Row> = gpu
+            .gpu_processes
+            .iter()
+            .take(p_area.height.saturating_sub(3) as usize)
+            .map(|p| {
+                Row::new(vec![
+                    Cell::from(p.pid.to_string()),
+                    Cell::from(truncate_string(&p.name, 24)),
+                    Cell::from(p.kind.clone()),
+                    Cell::from(format_size(p.vram_bytes)),
+                    Cell::from(if p.gtt_bytes > 0 {
+                        format_size(p.gtt_bytes)
+                    } else {
+                        "-".to_string()
+                    }),
+                ])
+            })
+            .collect();
+
+        let proc_table = Table::new(
+            proc_rows,
+            [
+                Constraint::Length(8),
+                Constraint::Min(14),
+                Constraint::Length(6),
+                Constraint::Length(11),
+                Constraint::Length(11),
+            ],
+        )
+        .header(header)
+        .block(
+            Block::default()
+                .title(format!(
+                    " {} ({}) ",
+                    translator.t("gpu.processes"),
+                    gpu.gpu_processes.len()
+                ))
+                .borders(Borders::ALL)
+                .border_type(crate::term::widgets::BorderType::Rounded)
+                .border_style(Style::default().fg(theme.border)),
+        );
+        f.render_widget(proc_table, p_area);
+    }
 }

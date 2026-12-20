@@ -383,6 +383,17 @@ pub(super) fn dict() -> HashMap<&'static str, &'static str> {
     map.insert("gpu.brand", "Marke:");
     map.insert("gpu.vram_temp", "VRAM-Temp:");
     map.insert("gpu.junction_temp", "Junction-Temp:");
+    map.insert("gpu.pstate", "P-State / Profil:");
+    map.insert("gpu.enc_dec", "Enc / Dec:");
+    map.insert("gpu.voltage", "Kernspannung:");
+    map.insert("gpu.shared_mem", "Geteilt / GTT:");
+    map.insert("gpu.processes", "GPU-Prozesse");
+    map.insert("gpu.proc_type", "Typ");
+    map.insert("gpu.suspended", "Ruhezustand (D3cold)");
+    map.insert(
+        "help.gpu",
+        "q: Beenden | Tab/1-9: Navigieren | Links/Rechts: GPU wechseln | p: Pause | t: Thema",
+    );
     map.insert("services.subtab_services", "1: Systemd-Dienste ({})");
     map.insert("services.subtab_timers", "2: Systemd-Timer ({})");
     map.insert(

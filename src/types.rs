@@ -171,6 +171,15 @@ pub struct ContainerInfo {
     pub ports: String,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct GpuProcessInfo {
+    pub pid: u32,
+    pub name: String,
+    pub vram_bytes: u64,
+    pub gtt_bytes: u64,
+    pub kind: String,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct GpuInfo {
     pub name: String,
@@ -179,12 +188,24 @@ pub struct GpuInfo {
     pub memory_utilization: Option<u32>,
     pub memory_used: u64,
     pub memory_total: u64,
-    pub temperature: u32,
+    pub temperature: Option<u32>,
     pub memory_temperature: Option<u32>,
-    pub vram_temp: Option<u32>,
+    pub junction_temp: Option<u32>,
     pub power_usage: u32,
     pub graphics_clock: u32,
     pub memory_clock: u32,
+    pub max_graphics_clock: Option<u32>,
+    pub max_memory_clock: Option<u32>,
+    pub encoder_utilization: Option<u32>,
+    pub decoder_utilization: Option<u32>,
+    pub pcie_tx_kbps: Option<u32>,
+    pub pcie_rx_kbps: Option<u32>,
+    pub voltage_mv: Option<u32>,
+    pub gtt_used: Option<u64>,
+    pub gtt_total: Option<u64>,
+    pub pstate: Option<String>,
+    pub pci_bus_id: Option<String>,
+    pub runtime_suspended: bool,
     pub fan_speed: Option<u32>,
     pub fan_rpm: Option<u32>,
     pub utilization_history: Vec<u32>,
@@ -197,7 +218,7 @@ pub struct GpuInfo {
     pub throttle_reasons: Option<String>,
     pub is_throttling: bool,
     pub driver_version: String,
-    pub gpu_processes: Vec<(u32, u64)>,
+    pub gpu_processes: Vec<GpuProcessInfo>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -546,6 +567,7 @@ pub struct AppState {
     pub user_sessions: Vec<UserSessionInfo>,
     pub user_sessions_loaded: bool,
     pub cpu_cores_scroll: usize,
+    pub selected_gpu_idx: usize,
     pub show_settings_modal: bool,
     pub settings_selected_idx: usize,
     pub temp_unit_fahrenheit: bool,

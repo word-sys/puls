@@ -308,9 +308,58 @@ mod tests {
         state.dynamic_data.global_usage.mem_used = 8 * 1024 * 1024 * 1024;
         state.dynamic_data.global_usage.cpu_history.push_back(45.0);
         state.dynamic_data.global_usage.mem_history.push_back(50.0);
+        state.dynamic_data.gpus = Ok(vec![
+            crate::types::GpuInfo {
+                name: "NVIDIA GeForce RTX 4060 Laptop GPU".to_string(),
+                brand: "NVIDIA".to_string(),
+                pci_bus_id: Some("0000:01:00.0".to_string()),
+                pstate: Some("P0".to_string()),
+                temperature: Some(42),
+                memory_total: 8 * 1024 * 1024 * 1024,
+                memory_used: 512 * 1024 * 1024,
+                graphics_clock: 1500,
+                max_graphics_clock: Some(3105),
+                encoder_utilization: Some(5),
+                decoder_utilization: Some(12),
+                voltage_mv: Some(850),
+                gpu_processes: vec![crate::types::GpuProcessInfo {
+                    pid: 1234,
+                    name: "blender".to_string(),
+                    vram_bytes: 256 * 1024 * 1024,
+                    gtt_bytes: 0,
+                    kind: "G".to_string(),
+                }],
+                driver_version: "620.73.04".to_string(),
+                ..Default::default()
+            },
+            crate::types::GpuInfo {
+                name: "Intel Alder Lake-P GT1 [UHD Graphics]".to_string(),
+                brand: "Intel".to_string(),
+                pci_bus_id: Some("0000:00:02.0".to_string()),
+                temperature: None,
+                gtt_used: Some(128 * 1024 * 1024),
+                driver_version: "i915".to_string(),
+                ..Default::default()
+            },
+            crate::types::GpuInfo {
+                name: "AMD Radeon RX 7900 XT".to_string(),
+                brand: "AMD".to_string(),
+                pstate: Some("D3cold".to_string()),
+                runtime_suspended: true,
+                temperature: None,
+                driver_version: "amdgpu".to_string(),
+                ..Default::default()
+            },
+        ]);
 
         for tab in 0..=12 {
             state.active_tab = tab;
+            term.draw(|f| render_ui(f, &mut state, false, &translator))
+                .unwrap();
+        }
+        state.active_tab = 6;
+        for idx in 0..3 {
+            state.selected_gpu_idx = idx;
             term.draw(|f| render_ui(f, &mut state, false, &translator))
                 .unwrap();
         }

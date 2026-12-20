@@ -76,4 +76,38 @@ mod tests {
         assert_eq!(st.edit_buffer, "5");
         assert_eq!(st.active_tab, 1);
     }
+
+    #[test]
+    fn test_gpu_tab_left_right_switches_selected_gpu() {
+        let mut init = AppState {
+            active_tab: 6,
+            ..Default::default()
+        };
+        init.dynamic_data.gpus = Ok(vec![
+            crate::types::GpuInfo {
+                name: "GPU 0".to_string(),
+                brand: "NVIDIA".to_string(),
+                ..Default::default()
+            },
+            crate::types::GpuInfo {
+                name: "GPU 1".to_string(),
+                brand: "Intel".to_string(),
+                ..Default::default()
+            },
+            crate::types::GpuInfo {
+                name: "GPU 2".to_string(),
+                brand: "AMD".to_string(),
+                ..Default::default()
+            },
+        ]);
+        let state = Arc::new(Mutex::new(init));
+        press(&state, KeyCode::Right);
+        assert_eq!(state.lock().unwrap().selected_gpu_idx, 1);
+        press(&state, KeyCode::Right);
+        assert_eq!(state.lock().unwrap().selected_gpu_idx, 2);
+        press(&state, KeyCode::Right);
+        assert_eq!(state.lock().unwrap().selected_gpu_idx, 0);
+        press(&state, KeyCode::Left);
+        assert_eq!(state.lock().unwrap().selected_gpu_idx, 2);
+    }
 }

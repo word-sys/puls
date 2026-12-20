@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
+use std::sync::OnceLock;
 
 use crate::types::{SensorInfo, ZramInfo};
 
@@ -573,6 +574,60 @@ pub fn read_zram_devices() -> Vec<ZramInfo> {
     devices
 }
 
+pub fn parse_pci_id_hex(s: &str) -> Option<u16> {
+    let trimmed = s.trim().trim_start_matches("0x").trim_start_matches("0X");
+    u16::from_str_radix(trimmed, 16).ok()
+}
+
+pub fn parse_pci_ids_map(content: &str, allowed_vendors: &[u16]) -> HashMap<(u16, u16), String> {
+    let mut map = HashMap::new();
+    let mut current_vendor: Option<u16> = None;
+
+    for line in content.lines() {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some(after_tab) = line.strip_prefix('\t') {
+            if after_tab.starts_with('\t') {
+                continue;
+            }
+            if let Some(vendor) = current_vendor {
+                if let (Some(hex), Some(rest)) = (after_tab.get(..4), after_tab.get(4..)) {
+                    if let Ok(dev) = u16::from_str_radix(hex, 16) {
+                        let name = rest.trim();
+                        if !name.is_empty() {
+                            map.insert((vendor, dev), name.to_string());
+                        }
+                    }
+                }
+            }
+        } else if let Some(hex) = line.get(..4) {
+            if let Ok(vendor) = u16::from_str_radix(hex, 16) {
+                current_vendor = if allowed_vendors.contains(&vendor) {
+                    Some(vendor)
+                } else {
+                    None
+                };
+            }
+        }
+    }
+
+    map
+}
+
+pub fn lookup_gpu_pci_name(vendor_str: &str, device_str: &str) -> Option<String> {
+    static GPU_PCI_IDS: OnceLock<HashMap<(u16, u16), String>> = OnceLock::new();
+    let map = GPU_PCI_IDS.get_or_init(|| {
+        let content = fs::read_to_string("/usr/share/hwdata/pci.ids")
+            .or_else(|_| fs::read_to_string("/usr/share/misc/pci.ids"))
+            .unwrap_or_default();
+        parse_pci_ids_map(&content, &[0x1002, 0x8086, 0x10de])
+    });
+    let vendor = parse_pci_id_hex(vendor_str)?;
+    let device = parse_pci_id_hex(device_str)?;
+    map.get(&(vendor, device)).cloned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -674,5 +729,30 @@ mod tests {
         assert_eq!(z.device, "zram0");
         assert_eq!(z.algorithm, "zstd");
         assert!((z.ratio() - 4.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn test_parse_pci_ids_map() {
+        let sample = "\
+# comment
+1022  Advanced Micro Devices
+\t1480  Starship Root Complex
+1002  Advanced Micro Devices, Inc. [AMD/ATI]
+\t744c  Navi 31 [Radeon RX 7900 XT/7900 XTX]
+\t\t1da2 e471  Sapphire Subsys
+8086  Intel Corporation
+\t46a3  Alder Lake-P GT1 [UHD Graphics]
+";
+        let map = parse_pci_ids_map(sample, &[0x1002, 0x8086, 0x10de]);
+        assert_eq!(
+            map.get(&(0x8086, 0x46a3)).map(String::as_str),
+            Some("Alder Lake-P GT1 [UHD Graphics]")
+        );
+        assert_eq!(
+            map.get(&(0x1002, 0x744c)).map(String::as_str),
+            Some("Navi 31 [Radeon RX 7900 XT/7900 XTX]")
+        );
+        assert!(!map.contains_key(&(0x1022, 0x1480)));
+        assert_eq!(map.len(), 2);
     }
 }

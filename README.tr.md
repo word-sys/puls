@@ -48,7 +48,7 @@ PULS v0.10.1, **sıfır harici paket bağımlılığı** ile tamamen Rust standa
 *   **Bellek, ZRAM ve PSI**: Yan yana RAM ve Takas göstergeleri, canlı Braille bellek geçmişi grafiği, görsel bellek bileşimi çubukları, ZRAM sıkıştırma oranı (`/sys/block/zram*/mm_stat`), SMBIOS Type 17 DIMM bilgileri ve Bellek PSI izleme.
 *   **Depolama, Gecikme ve Inode'lar**: Çok panelli depolama ekranı, hacim kapasite kartları, `/proc/diskstats` `await_ms` ve `busy_pct` gecikmeleri, etkin I/O zamanlayıcı, SMART/NVMe sıcaklıkları, I/O PSI ve inode yüzdeleri (`statvfs`).
 *   **Ağ ve Soket Denetleyici**: Arayüz bant genişliği, bağlantı hızı/MTU, `/proc/net/wireless` Wi-Fi dBm/kalite, `TxQ/RxQ` kuyrukları, TCP yeniden iletimleri, canlı `/` soket filtreleme ve sahip PID'ye `Enter` ile doğrudan geçiş.
-*   **NVIDIA, AMD ve Intel GPU'lar**: Dinamik NVML ve yerel DRM/hwmon üzerinden çoklu GPU kullanımı, VRAM, saat hızları, sıcaklıklar, fan RPM, PCIe nesil/genişliği, güç sınırları, termal kısıtlama ve işlem başına VRAM kullanımı.
+*   **NVIDIA, AMD ve Intel GPU'lar**: Dinamik NVML / `nvidia-smi` (`pmon` işlem takibi dahil) ve yerel DRM/hwmon (`i915`/`xe` RC6 kullanımı ve RAPL `uncore` gücü, `amdgpu` etiket tabanlı sensörler, DPM profili, voltaj ve GTT/paylaşılan bellek, `pci.ids` isim çözümleme, `D3cold` uyku farkındalığı) ile çoklu GPU (`Sol`/`Sağ` geçiş) izleme; saat hızları (`mevcut`/`maks`), sıcaklıklar (sensör yoksa `N/A`), kodlayıcı/çözücü %, PCIe bağlantısı/bant genişliği, güç sınırları, kısıtlama bayrakları ve işlem başına VRAM/GTT tablosu.
 *   **Güç, Pil ve Sensörler**: Pil sağlığı, watt, voltaj, döngü sayısı, AC durumu ve gruplanmış hwmon sıcaklık/fan/voltaj/güç sensörleri.
 
 ### 2. İşlem ve Konteyner Yönetimi

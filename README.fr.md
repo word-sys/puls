@@ -47,7 +47,7 @@ PULS v0.10.1 repose exclusivement sur la bibliothèque standard Rust et les inte
 *   **Mémoire, ZRAM et PSI** : Jauges RAM & Swap côte à côte, graphique Braille en temps réel, décomposition visuelle (Actif, Cache, Disponible, Swap), compression ZRAM, détails SMBIOS DIMM et PSI mémoire.
 *   **Stockage, Latence et Inodes** : Tableau de bord multi-panneaux, cartes de capacité, débits E/S, `await_ms`/`busy_pct`, ordonnanceur E/S, températures NVMe/SMART, PSI E/S et inodes (`statvfs`).
 *   **Réseau et Inspecteur de Sockets** : Débits d'interface, vitesse/MTU, signal Wi-Fi (`/proc/net/wireless`), files `TxQ/RxQ`, retransmissions TCP, filtrage `/` et saut direct vers le PID (`Enter`).
-*   **GPU NVIDIA, AMD et Intel** : Utilisation, VRAM, fréquences, températures, ventilateurs RPM, PCIe, limites de puissance, throttling et attribution VRAM par PID.
+*   **GPU NVIDIA, AMD et Intel** : Bascule multi-GPU (`Gauche`/`Droite`) via NVML dynamique / `nvidia-smi` (`pmon`) et DRM/hwmon natif (`i915`/`xe` RC6 et RAPL `uncore`, `amdgpu` capteurs par libellé, profil DPM, tension et GTT, noms `pci.ids`, état `D3cold`) avec fréquences (`act`/`max`), températures (`N/A` sans capteur), Enc/Déc %, PCIe/débit, limites de puissance, throttling et tableau VRAM/GTT par PID.
 *   **Alimentation et Capteurs** : Santé de la batterie, puissance en watts, cycles, état secteur et capteurs hwmon groupés.
 
 ### 2. Processus, Services, Journaux et Snapshots

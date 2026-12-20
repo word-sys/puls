@@ -373,6 +373,7 @@ pub(super) fn render_footer(f: &mut Frame, state: &AppState, area: Rect, transla
             0 => translator.t("help.dashboard"),
             1 => translator.t("help.process"),
             2 => translator.t("help.cpu_scroll"),
+            6 => translator.t("help.gpu"),
             8 => {
                 if state.services_subtab == 1 {
                     translator.t("help.timers_scroll")
