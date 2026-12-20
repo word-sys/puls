@@ -18,7 +18,7 @@ pub struct GpuMonitor {
     last_nvidia_update: Option<Instant>,
     prev_rc6: HashMap<String, (u64, Instant)>,
     prev_energy_uj: HashMap<String, (u64, Instant)>,
-    prev_drm_engines: HashMap<String, (HashMap<String, u64>, Instant)>,
+    prev_drm_engines: HashMap<String, (nvml::DrmClientEngines, Instant)>,
 }
 
 impl GpuMonitor {
@@ -281,72 +281,20 @@ impl GpuMonitor {
     fn compute_drm_engine_busy_pct(
         &mut self,
         card_key: &str,
-        engine_ns: &HashMap<String, u64>,
+        client_engines: &nvml::DrmClientEngines,
     ) -> (Option<u32>, Option<u32>, Option<u32>) {
-        if engine_ns.is_empty() {
+        if client_engines.is_empty() {
             return (None, None, None);
         }
         let now = Instant::now();
         let prev = self
             .prev_drm_engines
-            .insert(card_key.to_string(), (engine_ns.clone(), now));
+            .insert(card_key.to_string(), (client_engines.clone(), now));
         let Some((prev_map, prev_time)) = prev else {
             return (None, None, None);
         };
         let elapsed_ns = now.duration_since(prev_time).as_secs_f64() * 1_000_000_000.0;
-        if elapsed_ns <= 1_000_000.0 {
-            return (None, None, None);
-        }
-
-        let mut overall_ns = 0u64;
-        let mut has_overall = false;
-        let mut enc_ns = 0u64;
-        let mut has_enc = false;
-        let mut dec_ns = 0u64;
-        let mut has_dec = false;
-
-        for (eng, &curr) in engine_ns {
-            let Some(&prev_val) = prev_map.get(eng) else {
-                continue;
-            };
-            if curr < prev_val {
-                continue;
-            }
-            let delta = curr - prev_val;
-            let lower = eng.to_ascii_lowercase();
-            if lower.contains("vcn_enc") || lower.contains("enc") {
-                enc_ns = enc_ns.saturating_add(delta);
-                has_enc = true;
-            } else if lower.contains("vcn_dec")
-                || lower.contains("dec")
-                || lower.contains("video")
-                || lower.contains("vcs")
-            {
-                dec_ns = dec_ns.saturating_add(delta);
-                has_dec = true;
-            } else if lower.contains("render")
-                || lower.contains("gfx")
-                || lower.contains("3d")
-                || lower.contains("rcs")
-                || lower.contains("compute")
-                || lower.contains("ccs")
-            {
-                overall_ns = overall_ns.max(delta);
-                has_overall = true;
-            }
-        }
-
-        let to_pct = |delta: u64| -> u32 {
-            ((delta as f64 / elapsed_ns) * 100.0)
-                .clamp(0.0, 100.0)
-                .round() as u32
-        };
-
-        (
-            has_overall.then(|| to_pct(overall_ns)),
-            has_enc.then(|| to_pct(enc_ns)),
-            has_dec.then(|| to_pct(dec_ns)),
-        )
+        compute_client_engine_deltas(&prev_map, client_engines, elapsed_ns)
     }
 
     fn parse_amd_gpu(
@@ -506,7 +454,7 @@ impl GpuMonitor {
 
         let scan = nvml::scan_drm_gpu_clients(&[&driver_name], pci_bus_id.as_deref());
         let (_fd_util, enc_util, fd_dec_util) =
-            self.compute_drm_engine_busy_pct(&format!("amd_{}", card_name), &scan.engine_ns);
+            self.compute_drm_engine_busy_pct(&format!("amd_{}", card_name), &scan.client_engines);
         let dec_util = fd_dec_util.or_else(|| {
             fs::read_to_string(device_path.join("vcn_busy_percent"))
                 .ok()
@@ -784,10 +732,10 @@ impl GpuMonitor {
 
         let scan = nvml::scan_drm_gpu_clients(&[&driver_name], pci_bus_id.as_deref());
         let (fd_util, enc_util, dec_util) =
-            self.compute_drm_engine_busy_pct(&format!("intel_{}", card_name), &scan.engine_ns);
+            self.compute_drm_engine_busy_pct(&format!("intel_{}", card_name), &scan.client_engines);
 
-        let utilization = rc6_util
-            .or(fd_util)
+        let utilization = fd_util
+            .or(rc6_util)
             .or_else(|| {
                 fs::read_to_string(device_path.join("gt/gt0/engines/rcs0/busy"))
                     .or_else(|_| {
@@ -1641,6 +1589,71 @@ pub fn parse_nvidia_pmon_output(stdout: &str) -> HashMap<usize, PmonGpuEntry> {
     result
 }
 
+pub fn compute_client_engine_deltas(
+    prev_map: &nvml::DrmClientEngines,
+    curr_map: &nvml::DrmClientEngines,
+    elapsed_ns: f64,
+) -> (Option<u32>, Option<u32>, Option<u32>) {
+    if elapsed_ns <= 1_000_000.0 {
+        return (None, None, None);
+    }
+
+    let mut overall_ns = 0u64;
+    let mut has_overall = false;
+    let mut enc_ns = 0u64;
+    let mut has_enc = false;
+    let mut dec_ns = 0u64;
+    let mut has_dec = false;
+
+    for (client_key, curr_engines) in curr_map {
+        let Some(prev_engines) = prev_map.get(client_key) else {
+            continue;
+        };
+        for (eng, &curr) in curr_engines {
+            let Some(&prev_val) = prev_engines.get(eng) else {
+                continue;
+            };
+            if curr < prev_val {
+                continue;
+            }
+            let delta = curr - prev_val;
+            let lower = eng.to_ascii_lowercase();
+            if lower.contains("vcn_enc") || lower.contains("enc") {
+                enc_ns = enc_ns.saturating_add(delta);
+                has_enc = true;
+            } else if lower.contains("vcn_dec")
+                || lower.contains("dec")
+                || lower.contains("video")
+                || lower.contains("vcs")
+            {
+                dec_ns = dec_ns.saturating_add(delta);
+                has_dec = true;
+            } else if lower.contains("render")
+                || lower.contains("gfx")
+                || lower.contains("3d")
+                || lower.contains("rcs")
+                || lower.contains("compute")
+                || lower.contains("ccs")
+            {
+                overall_ns = overall_ns.saturating_add(delta);
+                has_overall = true;
+            }
+        }
+    }
+
+    let to_pct = |delta: u64| -> u32 {
+        ((delta as f64 / elapsed_ns) * 100.0)
+            .clamp(0.0, 100.0)
+            .round() as u32
+    };
+
+    (
+        has_overall.then(|| to_pct(overall_ns)),
+        has_enc.then(|| to_pct(enc_ns)),
+        has_dec.then(|| to_pct(dec_ns)),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1881,6 +1894,38 @@ mod tests {
         assert_eq!(gpu.pci_bus_id.as_deref(), Some("0000:04:00.0"));
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_drm_engine_per_client_delta_handles_exit_and_idle() {
+        let mut prev: nvml::DrmClientEngines = HashMap::new();
+        let mut curr: nvml::DrmClientEngines = HashMap::new();
+
+        let mut c1_prev = HashMap::new();
+        c1_prev.insert("render".to_string(), 1_000_000_000u64);
+        c1_prev.insert("video".to_string(), 500_000_000u64);
+        prev.insert((100, "1".to_string()), c1_prev);
+
+        let mut c_exit = HashMap::new();
+        c_exit.insert("render".to_string(), 9_000_000_000u64);
+        prev.insert((200, "2".to_string()), c_exit);
+
+        let mut c1_curr = HashMap::new();
+        c1_curr.insert("render".to_string(), 1_250_000_000u64);
+        c1_curr.insert("video".to_string(), 500_000_000u64);
+        curr.insert((100, "1".to_string()), c1_curr);
+
+        let mut c_new = HashMap::new();
+        c_new.insert("render".to_string(), 5_000_000_000u64);
+        curr.insert((300, "3".to_string()), c_new);
+
+        let (util, enc, dec) = compute_client_engine_deltas(&prev, &curr, 1_000_000_000.0);
+        assert_eq!(util, Some(25));
+        assert_eq!(enc, None);
+        assert_eq!(dec, Some(0));
+
+        let (idle_util, _, _) = compute_client_engine_deltas(&curr, &curr, 1_000_000_000.0);
+        assert_eq!(idle_util, Some(0));
     }
 
     #[test]

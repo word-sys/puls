@@ -727,11 +727,41 @@ pub struct DrmFdInfo {
     pub engine_ns: HashMap<String, u64>,
 }
 
+pub type DrmClientEngines = HashMap<(u32, String), HashMap<String, u64>>;
+
 #[derive(Clone, Debug, Default)]
 pub struct DrmScanResult {
     pub processes: Vec<GpuProcessInfo>,
     pub total_gtt_bytes: u64,
-    pub engine_ns: HashMap<String, u64>,
+    pub client_engines: DrmClientEngines,
+}
+
+pub fn classify_drm_engine_kind(engines: &HashMap<String, u64>) -> &'static str {
+    let mut has_video = false;
+    let mut has_compute = false;
+    for (eng, &ns) in engines {
+        if ns == 0 {
+            continue;
+        }
+        let lower = eng.to_ascii_lowercase();
+        if lower.contains("video")
+            || lower.contains("dec")
+            || lower.contains("enc")
+            || lower.contains("vcs")
+        {
+            has_video = true;
+        }
+        if lower.contains("compute") || lower.contains("ccs") {
+            has_compute = true;
+        }
+    }
+    if has_video {
+        "V"
+    } else if has_compute {
+        "C"
+    } else {
+        "G"
+    }
 }
 
 fn parse_size_to_bytes(val_str: &str) -> Option<u64> {
@@ -898,18 +928,19 @@ pub fn scan_drm_gpu_clients(driver_filters: &[&str], pdev_filter: Option<&str>) 
 
     let mut by_pid: HashMap<u32, ClientAccum> = HashMap::new();
     let mut total_gtt_bytes = 0u64;
-    let mut total_engine_ns: HashMap<String, u64> = HashMap::new();
+    let mut client_engines: DrmClientEngines = HashMap::new();
 
-    for ((pid, _), client) in clients {
+    for ((pid, client_key), client) in clients {
         total_gtt_bytes = total_gtt_bytes.saturating_add(client.gtt_bytes);
+        if !client.engine_ns.is_empty() {
+            client_engines.insert((pid, client_key), client.engine_ns.clone());
+        }
         let pid_slot = by_pid.entry(pid).or_default();
         pid_slot.vram_bytes = pid_slot.vram_bytes.saturating_add(client.vram_bytes);
         pid_slot.gtt_bytes = pid_slot.gtt_bytes.saturating_add(client.gtt_bytes);
         for (eng, ns) in client.engine_ns {
-            let ps = pid_slot.engine_ns.entry(eng.clone()).or_insert(0);
+            let ps = pid_slot.engine_ns.entry(eng).or_insert(0);
             *ps = ps.saturating_add(ns);
-            let ts = total_engine_ns.entry(eng).or_insert(0);
-            *ts = ts.saturating_add(ns);
         }
     }
 
@@ -917,29 +948,7 @@ pub fn scan_drm_gpu_clients(driver_filters: &[&str], pdev_filter: Option<&str>) 
         .into_iter()
         .filter(|(_, acc)| acc.vram_bytes > 0 || acc.gtt_bytes > 0 || !acc.engine_ns.is_empty())
         .map(|(pid, acc)| {
-            let mut has_video = false;
-            let mut has_compute = false;
-            for eng in acc.engine_ns.keys() {
-                let lower = eng.to_ascii_lowercase();
-                if lower.contains("video")
-                    || lower.contains("dec")
-                    || lower.contains("enc")
-                    || lower.contains("vcs")
-                {
-                    has_video = true;
-                }
-                if lower.contains("compute") || lower.contains("ccs") {
-                    has_compute = true;
-                }
-            }
-            let kind = if has_video {
-                "V"
-            } else if has_compute {
-                "C"
-            } else {
-                "G"
-            }
-            .to_string();
+            let kind = classify_drm_engine_kind(&acc.engine_ns).to_string();
             GpuProcessInfo {
                 pid,
                 name: read_proc_comm(pid),
@@ -960,7 +969,7 @@ pub fn scan_drm_gpu_clients(driver_filters: &[&str], pdev_filter: Option<&str>) 
     DrmScanResult {
         processes,
         total_gtt_bytes,
-        engine_ns: total_engine_ns,
+        client_engines,
     }
 }
 
@@ -1022,6 +1031,21 @@ drm-engine-video:\t42 us
         assert_eq!(info.gtt_bytes, 128 * 1024 * 1024);
         assert_eq!(info.engine_ns.get("render"), Some(&12345));
         assert_eq!(info.engine_ns.get("video"), Some(&42_000));
+
+        let mut g_engines = HashMap::new();
+        g_engines.insert("video".to_string(), 0);
+        g_engines.insert("render".to_string(), 5000);
+        assert_eq!(classify_drm_engine_kind(&g_engines), "G");
+
+        let mut v_engines = HashMap::new();
+        v_engines.insert("video".to_string(), 1000);
+        v_engines.insert("render".to_string(), 5000);
+        assert_eq!(classify_drm_engine_kind(&v_engines), "V");
+
+        let mut c_engines = HashMap::new();
+        c_engines.insert("compute".to_string(), 2500);
+        c_engines.insert("video".to_string(), 0);
+        assert_eq!(classify_drm_engine_kind(&c_engines), "C");
     }
 
     #[test]
