@@ -56,6 +56,7 @@ PULS v0.10.1 basiert vollständig auf der Rust-Standardbibliothek und direkten L
 *   **Snapshots & Flight Recorder**: Headless-JSON/Markdown-Export (`--snapshot [PFAD]` oder `E`), JSONL-Aufzeichnung (`--record`) und Offline-Wiedergabe (`--replay` mit `<`/`>`).
 *   **7 Sprachen, Eigene Themes & `NO_COLOR`**: Persistente Einstellungen (`F2`/`Shift+S` -> `~/.config/puls/config.ini` mit `[puls]`, `[keybindings]`, `[filters]`, `[pins]`), 6 eingebaute Themes (`t`) + eigene `~/.config/puls/themes/*.toml`-Themes, `--no-color` / `NO_COLOR` sowie Kompaktmodus (`--compact` / `C`, automatisch unter `80×24`, Hinweis unter `40×12`).
 *   **Befehlspalette, Hilfe & Bedienung**: Fuzzy-Befehlspalette (`:` / `Ctrl+P`), Live-Tastenkürzel-Hilfe (`?` / `F1`), anpassbare Tastenkürzel, klickbare Spaltensortierung, Mausunterstützung in Tabellen und Dialogen (Auswahl, Doppelklick zum Öffnen, Klick außerhalb zum Schließen), Mehrfachauswahl (`Space`) für Batch-Signal/Renice, strukturierte/Regex-Prozesssuche (`user:`, `port:`, `file:`, `re:`/`/.../`) mit gespeicherten Filtern (`Ctrl+F` / `'`), CPU/RSS/I/O-Verlaufs-Sparklines im Inspektor und angeheftete Prozesse/Dienste im Dashboard (`f`).
+*   **Warnungen, Anomalieerkennung & `--watch`-Modus**: Konfigurierbare `[alerts]`-Schwellenwerte in `config.ini` (CPU, RAM, Festplatte %, Temp, PSI, Last/Kern, Container-Neustarts), Warnbanner und Verlaufsfenster (`A` / `x`), `notify-send` / `log_file` / `on_alert_cmd` (in `--safe` blockiert), CPU/RSS-Spitzenanomalien, OOM-Kill-Erkennung (`journalctl`/`dmesg`), Festplatten-Voll-Prognose (ETA), Speicherleck-Verdacht und Headless-CLI `--watch` / `--watch-count` / `--watch-json` / `--config` (Exit `0` OK, `2` Warnung).
 
 ---
 
@@ -65,6 +66,7 @@ PULS v0.10.1 basiert vollständig auf der Rust-Standardbibliothek und direkten L
 | :--- | :--- |
 | `q` / `Esc` | PULS beenden (oder aktives Modal schließen) |
 | `Tab` / `1`..`9`, `0`, `-`, `=`, `+` | Tabs wechseln (`1`: Dashboard, `2`: Prozesse, `3`: CPU, `4`: Speicher, `5`: Datenträger, `6`: Netzwerk, `7`: GPU, `8`: System, `9`: Dienste, `0`: Logs, `-`: Konfig, `=`: Container, `+`: Sensoren) |
+| `A` / `x` | Warnungen & Anomalieverlauf öffnen / Banner ausblenden |
 | `:` / `Ctrl+P` | Befehlspalette öffnen |
 | `?` / `F1` | Live-Hilfe & Tastenkürzel öffnen |
 | `C` | Kompaktmodus umschalten |

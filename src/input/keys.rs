@@ -17,6 +17,10 @@ pub(crate) fn handle_key_event(
         return Ok(false);
     }
 
+    if handle_alerts_modal_key(&mut state, key) {
+        return Ok(false);
+    }
+
     if handle_settings_modal_key(&mut state, key) {
         return Ok(false);
     }
@@ -157,6 +161,10 @@ fn handle_custom_key_action(
         KeyAction::HelpOverlay => {
             state.show_help_overlay = true;
             state.help_scroll = 0;
+        }
+        KeyAction::AlertsPanel => {
+            state.show_alerts_modal = true;
+            state.alerts_scroll = 0;
         }
         KeyAction::Settings => {
             state.show_settings_modal = true;

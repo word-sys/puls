@@ -233,17 +233,25 @@ pub(super) fn render_process_table(
         let pid_parsed = p.pid.parse::<u32>().ok().map(crate::types::Pid::from);
         let is_multi_sel = pid_parsed.is_some_and(|pid| state.selected_pids.contains(&pid));
         let is_pinned = state.pinned_processes.iter().any(|n| n == &p.name);
+        let is_anomaly =
+            pid_parsed.is_some_and(|pid| state.alerts.anomalous_pids.contains(&pid.as_u32()));
+        let is_leak = pid_parsed.is_some_and(|pid| state.alerts.leak_pids.contains(&pid.as_u32()));
         let display_name = {
             let base = if state.process_tree_mode && !p.tree_prefix.is_empty() {
                 format!("{}{}", p.tree_prefix, p.name)
             } else {
                 p.name.clone()
             };
+            let mut prefix = String::new();
             if is_pinned {
-                format!("★ {}", base)
-            } else {
-                base
+                prefix.push_str("★ ");
             }
+            if is_anomaly {
+                prefix.push_str("! ");
+            } else if is_leak {
+                prefix.push_str("↗ ");
+            }
+            format!("{}{}", prefix, base)
         };
         let pid_display = if is_multi_sel {
             format!("*{}", p.pid)

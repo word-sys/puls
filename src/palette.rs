@@ -6,6 +6,8 @@ pub enum PaletteAction {
     SwitchTab(usize),
     OpenSettings,
     OpenHelp,
+    OpenAlerts,
+    ClearAlerts,
     TogglePause,
     CycleTheme,
     CycleLanguage,
@@ -120,6 +122,23 @@ pub fn build_palette_items(state: &AppState, translator: &Translator) -> Vec<Pal
         hint: "? / F1".to_string(),
         action: PaletteAction::OpenHelp,
     });
+    items.push(PaletteItem {
+        category: "Alert",
+        label: format!(
+            "Open Alerts & Anomalies ({} active)",
+            state.alerts.active.len()
+        ),
+        hint: "A".to_string(),
+        action: PaletteAction::OpenAlerts,
+    });
+    if !state.alerts.history.is_empty() {
+        items.push(PaletteItem {
+            category: "Alert",
+            label: "Clear Alert History".to_string(),
+            hint: "c (Alerts)".to_string(),
+            action: PaletteAction::ClearAlerts,
+        });
+    }
     items.push(PaletteItem {
         category: "Action",
         label: if state.paused {
@@ -297,6 +316,17 @@ pub fn execute_palette_action(state: &mut AppState, action: PaletteAction) {
         PaletteAction::OpenHelp => {
             state.show_help_overlay = true;
             state.help_scroll = 0;
+        }
+        PaletteAction::OpenAlerts => {
+            state.show_alerts_modal = true;
+            state.alerts_scroll = 0;
+        }
+        PaletteAction::ClearAlerts => {
+            state.alerts.history.clear();
+            state.alerts.oom_kills.clear();
+            state.alerts.total_fired = 0;
+            state.clear_alerts_requested = true;
+            state.alert_banner_dismissed = true;
         }
         PaletteAction::TogglePause => {
             state.paused = !state.paused;

@@ -219,6 +219,26 @@ pub(super) fn render_memory_tab(
                 ),
             ]));
         }
+        if let Some(leak) = state.alerts.leak_suspects.first() {
+            comp_lines.push(Line::from(vec![
+                Span::styled(
+                    " Leak Suspect: ",
+                    Style::default()
+                        .fg(theme.warning)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(
+                    format!(
+                        "{} (PID {}) +{}/m (count {})",
+                        leak.name,
+                        leak.pid,
+                        format_size(leak.growth_bytes_per_min),
+                        state.alerts.leak_suspects.len()
+                    ),
+                    Style::default().fg(theme.warning),
+                ),
+            ]));
+        }
         if let Some(z) = state.dynamic_data.zram_devices.first() {
             comp_lines.push(Line::from(vec![
                 Span::styled(

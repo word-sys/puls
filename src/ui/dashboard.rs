@@ -439,6 +439,32 @@ pub(super) fn render_dashboard_diagnostics(
         }
     }
 
+    if !state.alerts.oom_kills.is_empty() {
+        let latest = &state.alerts.oom_kills[0];
+        alerts.push(format!("OOM Kill: {}", latest.process));
+    }
+    if let Some(d) = state
+        .alerts
+        .disk_predictions
+        .iter()
+        .find(|p| p.hours_to_full <= state.alert_rules.disk_eta_warn_hours)
+    {
+        alerts.push(format!(
+            "Disk {} full ETA {}",
+            d.mount,
+            crate::alerts::format_eta_hours(d.hours_to_full)
+        ));
+    }
+    if !state.alerts.anomalies.is_empty() {
+        alerts.push(format!("Anomalies: {}", state.alerts.anomalies.len()));
+    }
+    if !state.alerts.leak_suspects.is_empty() {
+        alerts.push(format!(
+            "Leak suspects: {}",
+            state.alerts.leak_suspects.len()
+        ));
+    }
+
     let (widget_text, block_style, text_color) = if alerts.is_empty() {
         let psi_inline = if psi.available {
             format!(

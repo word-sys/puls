@@ -169,6 +169,7 @@ pub struct ContainerInfo {
     pub disk_w: String,
     pub image: String,
     pub ports: String,
+    pub restarts: u32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -600,6 +601,7 @@ pub struct TableHitArea {
 pub enum ModalHitKind {
     Palette,
     Help,
+    Alerts,
     Settings,
     Signal,
     Ioprio,
@@ -734,6 +736,13 @@ pub struct AppState {
     pub sensor_sort: TableSort,
     pub ui_hit_map: UiHitMap,
     pub last_mouse_click: Option<(std::time::Instant, u16, u16)>,
+    pub alerts: crate::alerts::AlertSnapshot,
+    pub alert_rules: crate::alerts::AlertRules,
+    pub show_alerts_modal: bool,
+    pub alerts_scroll: usize,
+    pub alert_banner_dismissed: bool,
+    pub last_seen_alert_count: u64,
+    pub clear_alerts_requested: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -864,6 +873,9 @@ pub struct AppConfig {
     pub saved_filters: Vec<(String, String)>,
     pub pinned_processes: Vec<String>,
     pub pinned_services: Vec<String>,
+    pub alert_rules: crate::alerts::AlertRules,
+    pub watch_count: usize,
+    pub watch_json: bool,
     pub record_path: Option<String>,
     pub replay_path: Option<String>,
 }

@@ -131,6 +131,29 @@ pub(super) fn render_disks_tab(
                 ),
             ]),
         ];
+        if let Some(pred) = state.alerts.disk_predictions.first() {
+            io_lines.push(Line::from(vec![
+                Span::styled(
+                    " Full ETA:   ",
+                    Style::default()
+                        .fg(theme.primary)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(
+                    format!(
+                        "{} in {} (+{}/s)",
+                        pred.mount,
+                        crate::alerts::format_eta_hours(pred.hours_to_full),
+                        format_size(pred.bytes_per_sec as u64)
+                    ),
+                    Style::default().fg(if pred.hours_to_full <= 24.0 {
+                        theme.error
+                    } else {
+                        theme.warning
+                    }),
+                ),
+            ]));
+        }
         if state.dynamic_data.pressure.available {
             let io = &state.dynamic_data.pressure.io;
             io_lines.push(Line::from(vec![

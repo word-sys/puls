@@ -356,6 +356,33 @@ impl DataCollector {
         info
     }
 
+    pub fn logical_core_count(&self) -> usize {
+        self.system_monitor.logical_core_count()
+    }
+
+    pub fn collect_watch_data(&mut self, prev_global_usage: GlobalUsage) -> DynamicData {
+        let mut data = self.collect_data(
+            None,
+            true,
+            "",
+            &crate::types::ProcessSortBy::Cpu,
+            false,
+            false,
+            prev_global_usage,
+            0,
+        );
+        data.disks = self.system_monitor.collect_disk_metrics(true).0;
+        if self.config.enable_docker && self.container_monitor.is_available() {
+            if let Ok(containers) = self
+                .container_monitor
+                .get_containers(self.config.get_operation_timeout().as_millis() as u64)
+            {
+                data.containers = containers;
+            }
+        }
+        data
+    }
+
     pub fn start_container(&self, id: &str) -> Result<(), String> {
         self.container_monitor.start_container(id)
     }

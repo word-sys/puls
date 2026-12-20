@@ -7,6 +7,7 @@ pub enum KeyAction {
     Quit,
     CommandPalette,
     HelpOverlay,
+    AlertsPanel,
     Settings,
     Pause,
     ExportSnapshot,
@@ -34,6 +35,7 @@ impl KeyAction {
             KeyAction::Quit => "quit",
             KeyAction::CommandPalette => "command_palette",
             KeyAction::HelpOverlay => "help",
+            KeyAction::AlertsPanel => "alerts",
             KeyAction::Settings => "settings",
             KeyAction::Pause => "pause",
             KeyAction::ExportSnapshot => "export_snapshot",
@@ -61,6 +63,7 @@ impl KeyAction {
             "quit" => Some(KeyAction::Quit),
             "command_palette" | "palette" => Some(KeyAction::CommandPalette),
             "help" | "help_overlay" => Some(KeyAction::HelpOverlay),
+            "alerts" | "alerts_panel" => Some(KeyAction::AlertsPanel),
             "settings" => Some(KeyAction::Settings),
             "pause" => Some(KeyAction::Pause),
             "export_snapshot" | "export" => Some(KeyAction::ExportSnapshot),
@@ -89,6 +92,7 @@ impl KeyAction {
             KeyAction::Quit,
             KeyAction::CommandPalette,
             KeyAction::HelpOverlay,
+            KeyAction::AlertsPanel,
             KeyAction::Settings,
             KeyAction::Pause,
             KeyAction::ExportSnapshot,
@@ -299,6 +303,10 @@ impl Default for KeyMap {
             ],
         );
         defaults.insert(
+            KeyAction::AlertsPanel,
+            vec![KeyBinding::plain(KeyCode::Char('A'))],
+        );
+        defaults.insert(
             KeyAction::Settings,
             vec![
                 KeyBinding::plain(KeyCode::F(2)),
@@ -447,6 +455,10 @@ impl KeyMap {
                     (
                         self.display_keys(KeyAction::HelpOverlay),
                         "Toggle this help overlay",
+                    ),
+                    (
+                        self.display_keys(KeyAction::AlertsPanel),
+                        "Open alerts & anomaly history",
                     ),
                     (self.display_keys(KeyAction::Settings), "Open settings"),
                     (

@@ -380,4 +380,40 @@ mod tests {
         .unwrap();
         assert!(!state.lock().unwrap().show_help_overlay);
     }
+
+    #[test]
+    fn alerts_modal_open_scroll_clear_close_and_banner_dismiss() {
+        let mut init = AppState::default();
+        init.alerts.active.push(crate::alerts::AlertEvent {
+            timestamp: 1000,
+            time_str: "12:00:00".to_string(),
+            kind: "cpu".to_string(),
+            severity: crate::alerts::AlertSeverity::Critical,
+            message: "CPU high".to_string(),
+            value: "99%".to_string(),
+        });
+        init.alerts
+            .history
+            .push_front(init.alerts.active[0].clone());
+        init.alerts.total_fired = 1;
+        let state = Arc::new(Mutex::new(init));
+
+        press(&state, KeyCode::Char('x'));
+        assert!(state.lock().unwrap().alert_banner_dismissed);
+
+        press(&state, KeyCode::Char('A'));
+        assert!(state.lock().unwrap().show_alerts_modal);
+        press(&state, KeyCode::Down);
+        assert_eq!(state.lock().unwrap().alerts_scroll, 1);
+        press(&state, KeyCode::Up);
+        assert_eq!(state.lock().unwrap().alerts_scroll, 0);
+        press(&state, KeyCode::Char('c'));
+        {
+            let st = state.lock().unwrap();
+            assert!(st.alerts.history.is_empty());
+            assert!(st.clear_alerts_requested);
+        }
+        press(&state, KeyCode::Esc);
+        assert!(!state.lock().unwrap().show_alerts_modal);
+    }
 }

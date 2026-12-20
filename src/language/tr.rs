@@ -572,5 +572,19 @@ pub(super) fn dict() -> HashMap<&'static str, &'static str> {
     map.insert("proc_detail.history_rss", "RSS Geçmişi");
     map.insert("proc_detail.history_io", "G/Ç Geçmişi");
     map.insert("ui.too_small", "Terminal çok küçük: {}x{} (min 40x12)");
+    map.insert("alerts.banner_prefix", "{} uyarı:");
+    map.insert("alerts.banner_hint", "[A: Geçmiş | x: Gizle]");
+    map.insert("alerts.modal_title", "Uyarılar ve Anomali Geçmişi");
+    map.insert(
+        "alerts.modal_hint",
+        "↑↓/PgUp/PgDn: Kaydır | c: Temizle | A/Esc: Kapat",
+    );
+    map.insert("alerts.empty", "Kayıtlı uyarı yok.");
+    map.insert("alerts.section_active", "Aktif Uyarılar");
+    map.insert("alerts.section_history", "Geçmiş");
+    map.insert("alerts.section_anomalies", "Süreç Anomalileri");
+    map.insert("alerts.section_leaks", "Bellek Sızıntısı Şüphelileri");
+    map.insert("alerts.section_disk_eta", "Disk Dolum Tahminleri");
+    map.insert("alerts.section_oom", "OOM-Kill Olayları");
     map
 }

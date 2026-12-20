@@ -127,6 +127,52 @@ pub(super) fn render_compact_summary_bar(
     f.render_widget(Paragraph::new(line), area);
 }
 
+pub(super) fn render_alert_banner(
+    f: &mut Frame,
+    state: &AppState,
+    area: Rect,
+    translator: &Translator,
+    theme: &crate::ui::colors::ColorScheme,
+) {
+    let Some(top) = state
+        .alerts
+        .active
+        .iter()
+        .max_by_key(|ev| ev.severity)
+        .or_else(|| state.alerts.active.first())
+    else {
+        return;
+    };
+    let color = match top.severity {
+        crate::alerts::AlertSeverity::Critical => theme.error,
+        crate::alerts::AlertSeverity::Warning => theme.warning,
+        crate::alerts::AlertSeverity::Info => theme.info,
+    };
+    let extra = state.alerts.active.len().saturating_sub(1);
+    let extra_str = if extra > 0 {
+        format!(" (+{})", extra)
+    } else {
+        String::new()
+    };
+    let prefix = translator.t("alerts.banner_prefix").replacen(
+        "{}",
+        &state.alerts.active.len().to_string(),
+        1,
+    );
+    let text = format!(
+        " ! {} [{}] {}{} | {} ",
+        prefix,
+        top.severity.as_str(),
+        top.message,
+        extra_str,
+        translator.t("alerts.banner_hint")
+    );
+    let p = Paragraph::new(truncate_string(&text, area.width as usize))
+        .style(Style::default().fg(color).add_modifier(Modifier::BOLD))
+        .alignment(Alignment::Left);
+    f.render_widget(p, area);
+}
+
 pub(super) fn render_tab_bar(
     f: &mut Frame,
     state: &AppState,

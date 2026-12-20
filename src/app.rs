@@ -247,6 +247,56 @@ pub(crate) fn run_headless_snapshot(
     Ok(())
 }
 
+pub(crate) fn run_headless_watch(config: &AppConfig) -> Result<i32, Box<dyn std::error::Error>> {
+    let mut collector = DataCollector::new(config.clone());
+    let logical_cores = collector.logical_core_count();
+    let mut engine = crate::alerts::AlertEngine::new(config.alert_rules.clone(), config.safe_mode);
+    let baseline = collector.collect_watch_data(types::GlobalUsage::default());
+    let mut prev_usage = baseline.global_usage;
+    thread::sleep(Duration::from_millis(150));
+
+    let mut any_alert = false;
+    let mut cycle = 0usize;
+    let max_cycles = config.watch_count;
+    loop {
+        if max_cycles > 0 && cycle >= max_cycles {
+            break;
+        }
+        let data = collector.collect_watch_data(prev_usage.clone());
+        prev_usage = data.global_usage.clone();
+        let now_secs = crate::utils::current_timestamp();
+        let (_snap, fired) = engine.evaluate(&data, logical_cores, now_secs, true);
+        for ev in &fired {
+            if matches!(
+                ev.severity,
+                crate::alerts::AlertSeverity::Warning | crate::alerts::AlertSeverity::Critical
+            ) {
+                any_alert = true;
+            }
+            if config.watch_json {
+                println!("{}", crate::alerts::format_alert_json(ev));
+            } else {
+                println!(
+                    "[{}] [{}] [{}] {}",
+                    ev.time_str,
+                    ev.severity.as_str(),
+                    ev.kind,
+                    ev.message
+                );
+            }
+        }
+        cycle += 1;
+        if max_cycles == 0 || cycle < max_cycles {
+            thread::sleep(Duration::from_millis(config.refresh_rate_ms.max(100)));
+        }
+    }
+
+    if !any_alert && !config.watch_json {
+        println!("OK: No alert rules triggered");
+    }
+    Ok(if any_alert { 2 } else { 0 })
+}
+
 pub(crate) fn data_collection_loop(
     app_state: Arc<Mutex<AppState>>,
     data_collector: SharedDataCollector,
@@ -254,6 +304,9 @@ pub(crate) fn data_collection_loop(
     stop_signal: Arc<(Mutex<(bool, bool)>, Condvar)>,
 ) {
     let mut prev_global_usage = types::GlobalUsage::default();
+    let logical_cores = data_collector.lock_safe().logical_core_count();
+    let mut alert_engine =
+        crate::alerts::AlertEngine::new(config.alert_rules.clone(), config.safe_mode);
 
     loop {
         if stop_signal.0.lock_safe().0 {
@@ -323,7 +376,26 @@ pub(crate) fn data_collection_loop(
         }
 
         {
+            let clear_req = app_state.lock_safe().clear_alerts_requested;
+            if clear_req {
+                alert_engine.clear_history();
+            }
+            let (alert_snap, newly_fired) = alert_engine.evaluate(
+                &new_data,
+                logical_cores,
+                crate::utils::current_timestamp(),
+                true,
+            );
             let mut state = app_state.lock_safe();
+            if clear_req {
+                state.clear_alerts_requested = false;
+                state.last_seen_alert_count = 0;
+            }
+            if !newly_fired.is_empty() || alert_snap.total_fired > state.last_seen_alert_count {
+                state.alert_banner_dismissed = false;
+                state.last_seen_alert_count = alert_snap.total_fired;
+            }
+            state.alerts = alert_snap;
             if active_tab == 1 {
                 if let (Some(pid), Some(dp)) = (selected_pid, new_data.detailed_process.as_ref()) {
                     state.process_history.push_sample(

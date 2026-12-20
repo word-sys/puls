@@ -575,5 +575,19 @@ pub(super) fn dict() -> HashMap<&'static str, &'static str> {
         "ui.too_small",
         "Terminale troppo piccolo: {}x{} (min 40x12)",
     );
+    map.insert("alerts.banner_prefix", "{} avviso/i:");
+    map.insert("alerts.banner_hint", "[A: Cronologia | x: Nascondi]");
+    map.insert("alerts.modal_title", "Avvisi e cronologia anomalie");
+    map.insert(
+        "alerts.modal_hint",
+        "↑↓/PgUp/PgDn: Scorri | c: Cancella | A/Esc: Chiudi",
+    );
+    map.insert("alerts.empty", "Nessun avviso registrato.");
+    map.insert("alerts.section_active", "Avvisi attivi");
+    map.insert("alerts.section_history", "Cronologia");
+    map.insert("alerts.section_anomalies", "Anomalie processi");
+    map.insert("alerts.section_leaks", "Sospetti leak di memoria");
+    map.insert("alerts.section_disk_eta", "Previsioni disco pieno");
+    map.insert("alerts.section_oom", "Eventi OOM-Kill");
     map
 }

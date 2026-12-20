@@ -1,4 +1,5 @@
 use crate::utils::LockExt;
+mod alerts;
 mod config;
 mod error_logger;
 mod filter;
@@ -50,6 +51,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let config = AppConfig::from(cli);
         run_headless_snapshot(&config, &snapshot_target)?;
         return Ok(());
+    }
+    if cli.watch {
+        let config = AppConfig::from(cli);
+        let code = run_headless_watch(&config)?;
+        std::process::exit(code);
     }
     check_system_requirements()?;
     let config = AppConfig::from(cli);
@@ -139,6 +145,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         state.saved_filters = config.saved_filters.clone();
         state.pinned_processes = config.pinned_processes.clone();
         state.pinned_services = config.pinned_services.clone();
+        state.alert_rules = config.alert_rules.clone();
         state.refresh_rate_ms = config.refresh_rate_ms;
         state.terminal_focused = true;
 

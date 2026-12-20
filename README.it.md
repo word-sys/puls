@@ -56,6 +56,7 @@ PULS v0.10.1 è basato interamente sulla libreria standard Rust e sulle interfac
 *   **Snapshot e Flight Recorder**: Esportazione JSON/Markdown headless (`--snapshot [PERCORSO]` o tasto `E`), registrazione JSONL (`--record`) e riproduzione offline (`--replay` con `<`/`>`).
 *   **7 Lingue, Temi Personalizzati e `NO_COLOR`**: Impostazioni persistenti (`F2`/`Shift+S` -> `~/.config/puls/config.ini` con `[puls]`, `[keybindings]`, `[filters]`, `[pins]`), 6 temi integrati (`t`) + temi `~/.config/puls/themes/*.toml`, `--no-color` / `NO_COLOR` e modalità compatta (`--compact` / `C`, automatica sotto `80×24`, avviso sotto `40×12`).
 *   **Palette Comandi, Aiuto e Usabilità**: Palette comandi fuzzy (`:` / `Ctrl+P`), guida scorciatoie live (`?` / `F1`), scorciatoie personalizzabili, ordinamento con clic sulle intestazioni, supporto mouse in tabelle e modali (selezione, doppio clic per aprire, clic esterno per chiudere), selezione multipla (`Space`) per segnali/renice in blocco, ricerca strutturata/regex (`user:`, `port:`, `file:`, `re:`/`/.../`) con filtri salvati (`Ctrl+F` / `'`), sparkline CPU/RSS/I/O nell'ispettore e elementi fissati nella dashboard (`f`).
+*   **Avvisi, Anomalie e Modalità `--watch`**: Regole `[alerts]` in `config.ini` (CPU, memoria, disco %, temp, PSI, carico/core, riavvii container), banner e cronologia (`A` / `x`), `notify-send` / `log_file` / `on_alert_cmd` (bloccato in `--safe`), picchi CPU/RSS, rilevamento OOM-kill (`journalctl`/`dmesg`), stima disco pieno (ETA), sospetti leak memoria e CLI `--watch` / `--watch-count` / `--watch-json` / `--config` (uscita `0` OK, `2` avviso).
 
 ---
 
@@ -65,6 +66,7 @@ PULS v0.10.1 è basato interamente sulla libreria standard Rust e sulle interfac
 | :--- | :--- |
 | `q` / `Esc` | Esci da PULS (o chiudi la finestra modale) |
 | `Tab` / `1`..`9`, `0`, `-`, `=`, `+` | Cambia scheda (`1`: Dashboard, `2`: Processi, `3`: CPU, `4`: Memoria, `5`: Dischi, `6`: Rete, `7`: GPU, `8`: Sistema, `9`: Servizi, `0`: Log, `-`: Config, `=`: Container, `+`: Sensori) |
+| `A` / `x` | Apri cronologia avvisi / Nascondi banner |
 | `:` / `Ctrl+P` | Apri palette comandi |
 | `?` / `F1` | Apri guida e scorciatoie live |
 | `C` | Attiva/disattiva modalità compatta |

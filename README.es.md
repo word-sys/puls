@@ -56,6 +56,7 @@ PULS v0.10.1 está construido íntegramente sobre la biblioteca estándar de Rus
 *   **Snapshots y Grabador de Vuelo**: Exportación JSON/Markdown sin interfaz (`--snapshot [RUTA]` o tecla `E`), grabación JSONL (`--record`) y reproducción sin conexión (`--replay` con `<`/`>`).
 *   **7 Idiomas, Temas Propios y `NO_COLOR`**: Configuración persistente (`F2`/`Shift+S` -> `~/.config/puls/config.ini` con `[puls]`, `[keybindings]`, `[filters]`, `[pins]`), 6 temas integrados (`t`) + temas propios `~/.config/puls/themes/*.toml`, `--no-color` / `NO_COLOR` y modo compacto (`--compact` / `C`, automático bajo `80×24`, aviso bajo `40×12`).
 *   **Paleta de Comandos, Ayuda y Usabilidad**: Paleta de comandos difusa (`:` / `Ctrl+P`), ayuda de atajos en vivo (`?` / `F1`), atajos personalizables, ordenación por clic en encabezados, soporte de ratón en tablas y modales (selección, doble clic para abrir, clic fuera para cerrar), selección múltiple (`Space`) para señales/renice en lote, búsqueda estructurada/regex (`user:`, `port:`, `file:`, `re:`/`/.../`) con filtros guardados (`Ctrl+F` / `'`), minigráficos CPU/RSS/E/S en el inspector y procesos/servicios fijados en el panel (`f`).
+*   **Alertas, Anomalías y Modo `--watch`**: Reglas `[alerts]` en `config.ini` (CPU, memoria, disco %, temp, PSI, carga/núcleo, reinicios de contenedores), banner y panel de historial (`A` / `x`), `notify-send` / `log_file` / `on_alert_cmd` (bloqueado en `--safe`), anomalías CPU/RSS, detección OOM-kill (`journalctl`/`dmesg`), predicción de disco lleno (ETA), sospechosos de fuga de memoria y CLI `--watch` / `--watch-count` / `--watch-json` / `--config` (salida `0` OK, `2` alerta).
 
 ---
 
@@ -65,6 +66,7 @@ PULS v0.10.1 está construido íntegramente sobre la biblioteca estándar de Rus
 | :--- | :--- |
 | `q` / `Esc` | Salir de PULS (o cerrar ventana modal) |
 | `Tab` / `1`..`9`, `0`, `-`, `=`, `+` | Cambiar pestaña (`1`: Panel, `2`: Procesos, `3`: CPU, `4`: Memoria, `5`: Discos, `6`: Red, `7`: GPU, `8`: Sistema, `9`: Servicios, `0`: Registros, `-`: Config, `=`: Contenedores, `+`: Sensores) |
+| `A` / `x` | Abrir historial de alertas / Ocultar banner |
 | `:` / `Ctrl+P` | Abrir paleta de comandos |
 | `?` / `F1` | Abrir ayuda y atajos en vivo |
 | `C` | Alternar modo compacto |

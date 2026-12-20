@@ -35,6 +35,27 @@ pub(crate) fn handle_filter_replay_export_keys(
             state.help_scroll = 0;
         }
 
+        KeyCode::Char('A')
+            if !state.editing_filter
+                && state.editing_config.is_none()
+                && state.editing_service.is_none() =>
+        {
+            state.show_alerts_modal = !state.show_alerts_modal;
+            state.alerts_scroll = 0;
+        }
+
+        KeyCode::Char('x')
+            if !state.editing_filter
+                && state.editing_config.is_none()
+                && state.editing_service.is_none()
+                && state.active_tab != 8
+                && state.active_tab != 11
+                && !state.alerts.active.is_empty()
+                && !state.alert_banner_dismissed =>
+        {
+            state.alert_banner_dismissed = true;
+        }
+
         KeyCode::Char('C')
             if !state.editing_filter
                 && state.editing_config.is_none()

@@ -16,6 +16,7 @@ pub(crate) fn persist_settings(state: &AppState) {
         &state.saved_filters,
         &state.pinned_processes,
         &state.pinned_services,
+        &state.alert_rules,
     );
 }
 

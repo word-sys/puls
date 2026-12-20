@@ -67,6 +67,7 @@ PULS v0.10.1, **sıfır harici paket bağımlılığı** ile tamamen Rust standa
 *   **Anlık Görüntü Dışa Aktarma ve Uçuş Kaydedici**: Başsız JSON/Markdown anlık görüntüsü (`--snapshot [YOL]` veya arayüzde `E`) ve çevrimdışı JSONL telemetri kaydı/oynatımı (`--record` / `--replay`, `<`/`>` ile zaman çizelgesinde gezinme).
 *   **7 Dil, Özel Temalar ve `NO_COLOR`**: Türkçe, English, Français, Deutsch, Español, Italiano, Русский (`L`/`l`), kalıcı Ayarlar penceresi (`F2`/`Shift+S` -> `~/.config/puls/config.ini`, `[puls]`, `[keybindings]`, `[filters]`, `[pins]` bölümleriyle), 6 yerleşik tema (`t`) + `~/.config/puls/themes/*.toml` özel temalar, `--no-color` / `NO_COLOR` ve kompakt mod (`--compact` / `C`, `80×24` altında otomatik, `40×12` altında uyarı).
 *   **Komut Paleti, Yardım ve Kullanılabilirlik**: Bulanık aramalı Komut Paleti (`:` / `Ctrl+P`), canlı tuş atamaları Yardım penceresi (`?` / `F1`), özelleştirilebilir tuşlar, tüm tablolarda tıklanabilir sütun sıralaması, fareyle satır seçme / çift tıklayıp açma / modal dışına tıklayıp kapatma, toplu sinyal/renice için çoklu süreç seçimi (`Space`), yapılandırılmış/regex süreç araması (`user:`, `port:`, `file:`, `re:`/`/.../`) ve kayıtlı filtreler (`Ctrl+F` / `'`), süreç denetçisinde CPU/RSS/G/Ç geçmiş kıvılcım grafikleri ve Dashboard sabitlenenler şeridi (`f`).
+*   **Uyarılar, Anomali Tespiti ve `--watch` Modu**: `config.ini` içinde `[alerts]` eşik kuralları (CPU, bellek, disk %, sıcaklık, PSI, çekirdek başı yük, konteyner yeniden başlatma), uyarı şeridi ve kaydırılabilir Uyarı Geçmişi paneli (`A` / `x`), `notify-send` / `log_file` / `on_alert_cmd` eylemleri (`--safe` modunda komut engelli), CPU/RSS ani artış anomalileri, OOM-kill tespiti (`journalctl`/`dmesg`), disk dolum ETA tahmini, bellek sızıntısı şüphelileri ve başsız `--watch` / `--watch-count` / `--watch-json` / `--config` CLI modu (çıkış `0` temiz, `2` uyarı).
 
 ---
 
@@ -78,6 +79,7 @@ PULS v0.10.1, **sıfır harici paket bağımlılığı** ile tamamen Rust standa
 | `q` / `Esc` | PULS'tan çık (veya açık pencereyi kapat) |
 | `Tab` / `1`..`9`, `0`, `-`, `=`, `+` | Sekmeler arasında geçiş (`1`: Kontrol Paneli, `2`: İşlemler, `3`: CPU, `4`: Bellek, `5`: Diskler, `6`: Ağ, `7`: GPU, `8`: Sistem, `9`: Hizmetler, `0`: Günlükler, `-`: Yapılandırma, `=`: Konteynerler, `+`: Sensörler) |
 | `Sol Tıklama` / `Fare Tekerleği` | Sekmelere veya Ayarlar rozetine tıkla, tabloları ve pencereleri kaydır |
+| `A` / `x` | Uyarılar ve Anomali Geçmişi panelini aç / Uyarı şeridini gizle |
 | `:` / `Ctrl+P` | Komut Paletini aç |
 | `?` / `F1` | Canlı Tuş Atamaları ve Yardım penceresini aç |
 | `C` | Kompakt görünüm modunu aç/kapat |

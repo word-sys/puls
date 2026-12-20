@@ -179,8 +179,9 @@ pub fn render_ui(f: &mut Frame, state: &mut AppState, is_safe_mode: bool, transl
     }
 
     let is_compact = state.compact_mode || area.width < 80 || area.height < 24;
+    let show_alert_banner = !state.alerts.active.is_empty() && !state.alert_banner_dismissed;
     state.ui_hit_map.compact = is_compact;
-    let main_layout = create_main_layout_mode(area, is_compact);
+    let main_layout = create_main_layout_full(area, is_compact, show_alert_banner);
 
     if is_compact {
         render_compact_tab_bar(
@@ -202,6 +203,10 @@ pub fn render_ui(f: &mut Frame, state: &mut AppState, is_safe_mode: bool, transl
             theme,
         );
         render_summary_bar(f, state, main_layout.summary_area, translator, theme);
+    }
+
+    if let Some(banner_area) = main_layout.alert_area {
+        render_alert_banner(f, state, banner_area, translator, theme);
     }
 
     match state.active_tab {
@@ -313,6 +318,10 @@ pub fn render_ui(f: &mut Frame, state: &mut AppState, is_safe_mode: bool, transl
 
     if state.show_help_overlay {
         render_help_overlay_modal(f, state, translator, theme);
+    }
+
+    if state.show_alerts_modal {
+        render_alerts_modal(f, state, translator, theme);
     }
 
     if state.show_command_palette {
@@ -596,5 +605,118 @@ mod tests {
         let help_out = String::from_utf8_lossy(term.backend_mut()).to_string();
         assert!(help_out.contains("Keybindings"));
         assert!(!help_out.contains("\x1b[40m"));
+    }
+
+    #[test]
+    fn test_phase4_alerts_banner_modal_and_process_markers() {
+        let mut term = crate::term::Terminal::new(Vec::<u8>::new()).unwrap();
+        let translator = crate::language::Translator::new(crate::language::Language::English);
+        let mut state = AppState::default();
+        let ev = crate::alerts::AlertEvent {
+            timestamp: 1000,
+            time_str: "12:00:00".to_string(),
+            kind: "cpu".to_string(),
+            severity: crate::alerts::AlertSeverity::Critical,
+            message: "CPU usage high: 99.0%".to_string(),
+            value: "99.0%".to_string(),
+        };
+        state.alerts.active.push(ev.clone());
+        state.alerts.history.push_front(ev);
+        state
+            .alerts
+            .anomalies
+            .push(crate::alerts::AnomalyHighlight {
+                pid: 42,
+                name: "spike_proc".to_string(),
+                reason: "CPU +50.0%".to_string(),
+            });
+        state.alerts.anomalous_pids.insert(42);
+        state.alerts.leak_suspects.push(crate::alerts::LeakSuspect {
+            pid: 43,
+            name: "leak_proc".to_string(),
+            initial_rss: 10 * 1024 * 1024,
+            current_rss: 50 * 1024 * 1024,
+            growth_bytes_per_min: 20 * 1024 * 1024,
+            streak: 9,
+        });
+        state.alerts.leak_pids.insert(43);
+        state
+            .alerts
+            .disk_predictions
+            .push(crate::alerts::DiskFullPrediction {
+                mount: "/".to_string(),
+                used_pct: 88.0,
+                bytes_per_sec: 1024.0,
+                hours_to_full: 6.5,
+            });
+        state.alerts.oom_kills.push(crate::alerts::OomKillEvent {
+            timestamp: "12:00:01".to_string(),
+            pid: Some(99),
+            process: "python3".to_string(),
+            raw: "Killed process 99 (python3)".to_string(),
+        });
+        state.alerts.total_fired = 1;
+
+        term.draw_at(Rect::new(0, 0, 120, 36), |f| {
+            render_ui(f, &mut state, false, &translator)
+        })
+        .unwrap();
+        let dash_out = String::from_utf8_lossy(term.backend_mut()).to_string();
+        assert!(dash_out.contains("CPU usage high"));
+        assert!(!dash_out.contains("\x1b[40m"));
+        assert!(!dash_out.contains("\x1b[48;2;0;0;0m"));
+        term.backend_mut().clear();
+
+        state.active_tab = 1;
+        state.dynamic_data.processes = vec![
+            crate::types::ProcessInfo {
+                pid: "42".to_string(),
+                name: "spike_proc".to_string(),
+                cpu: 60.0,
+                mem: 10 * 1024 * 1024,
+                disk_read: 0,
+                disk_write: 0,
+                user: "root".to_string(),
+                status: "Running".to_string(),
+                parent_pid: None,
+                tree_prefix: String::new(),
+                nice: 0,
+                cgroup_unit: None,
+            },
+            crate::types::ProcessInfo {
+                pid: "43".to_string(),
+                name: "leak_proc".to_string(),
+                cpu: 1.0,
+                mem: 50 * 1024 * 1024,
+                disk_read: 0,
+                disk_write: 0,
+                user: "root".to_string(),
+                status: "Running".to_string(),
+                parent_pid: None,
+                tree_prefix: String::new(),
+                nice: 0,
+                cgroup_unit: None,
+            },
+        ];
+        term.draw_at(Rect::new(0, 0, 120, 36), |f| {
+            render_ui(f, &mut state, false, &translator)
+        })
+        .unwrap();
+        let proc_out = String::from_utf8_lossy(term.backend_mut()).to_string();
+        assert!(proc_out.contains("! spike_proc"));
+        assert!(proc_out.contains("↗ leak_proc"));
+        term.backend_mut().clear();
+
+        state.show_alerts_modal = true;
+        term.draw_at(Rect::new(0, 0, 120, 36), |f| {
+            render_ui(f, &mut state, false, &translator)
+        })
+        .unwrap();
+        let modal_out = String::from_utf8_lossy(term.backend_mut()).to_string();
+        assert!(modal_out.contains("Alerts & Anomaly History"));
+        assert!(modal_out.contains("python3"));
+        assert!(modal_out.contains("leak_proc"));
+        assert!(!modal_out.contains("\x1b[40m"));
+        assert!(!modal_out.contains("\x1b[48;2;0;0;0m"));
     }
 }

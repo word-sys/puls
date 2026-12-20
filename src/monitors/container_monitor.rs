@@ -211,6 +211,11 @@ impl ContainerMonitor {
                 }
             };
 
+            let restarts = item
+                .get("RestartCount")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0) as u32;
+
             container_infos.push(ContainerInfo {
                 id: id_short,
                 name,
@@ -223,6 +228,7 @@ impl ContainerMonitor {
                 disk_w,
                 image,
                 ports,
+                restarts,
             });
         }
 

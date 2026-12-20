@@ -56,6 +56,7 @@ PULS v0.10.1 repose exclusivement sur la bibliothèque standard Rust et les inte
 *   **Snapshots & Enregistreur de Vol** : Export instantané JSON/Markdown (`--snapshot [CHEMIN]` ou touche `E`), enregistrement JSONL (`--record`) et lecture hors ligne (`--replay` avec `<`/`>`).
 *   **7 Langues, Thèmes Personnalisés et `NO_COLOR`** : Paramètres persistants (`F2`/`Shift+S` -> `~/.config/puls/config.ini` avec `[puls]`, `[keybindings]`, `[filters]`, `[pins]`), 6 thèmes intégrés (`t`) + thèmes `~/.config/puls/themes/*.toml`, `--no-color` / `NO_COLOR` et mode compact (`--compact` / `C`, automatique sous `80×24`, avis sous `40×12`).
 *   **Palette de Commandes, Aide et Ergonomie** : Palette floue (`:` / `Ctrl+P`), aide des raccourcis en direct (`?` / `F1`), raccourcis personnalisables, tri par clic sur les en-têtes, support souris dans les tableaux et fenêtres modales (sélection, double-clic, clic extérieur pour fermer), sélection multiple (`Space`) pour signal/renice groupé, recherche structurée/regex (`user:`, `port:`, `file:`, `re:`/`/.../`) avec filtres enregistrés (`Ctrl+F` / `'`), sparklines CPU/RSS/E/S dans l'inspecteur et éléments épinglés sur le tableau de bord (`f`).
+*   **Alertes, Anomalies et Mode `--watch`** : Règles `[alerts]` dans `config.ini` (CPU, mémoire, disque %, temp, PSI, charge/cœur, redémarrages conteneurs), bannière et historique (`A` / `x`), `notify-send` / `log_file` / `on_alert_cmd` (bloqué en `--safe`), pics CPU/RSS, détection OOM-kill (`journalctl`/`dmesg`), prévision disque plein (ETA), fuites mémoire suspectées et mode CLI `--watch` / `--watch-count` / `--watch-json` / `--config` (code `0` OK, `2` alerte).
 
 ---
 
@@ -65,6 +66,7 @@ PULS v0.10.1 repose exclusivement sur la bibliothèque standard Rust et les inte
 | :--- | :--- |
 | `q` / `Esc` | Quitter PULS (ou fermer la fenêtre modale) |
 | `Tab` / `1`..`9`, `0`, `-`, `=`, `+` | Changer d'onglet (`1`: Accueil, `2`: Processus, `3`: CPU, `4`: Mémoire, `5`: Disques, `6`: Réseau, `7`: GPU, `8`: Système, `9`: Services, `0`: Journaux, `-`: Config, `=`: Conteneurs, `+`: Capteurs) |
+| `A` / `x` | Ouvrir l'historique des alertes / Masquer la bannière |
 | `:` / `Ctrl+P` | Ouvrir la palette de commandes |
 | `?` / `F1` | Ouvrir l'aide et les raccourcis |
 | `C` | Basculer le mode compact |

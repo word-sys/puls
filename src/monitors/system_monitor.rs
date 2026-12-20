@@ -789,6 +789,10 @@ impl SystemMonitor {
         (total_down, total_up)
     }
 
+    pub fn logical_core_count(&self) -> usize {
+        self.curr_core_cpus.len().max(1)
+    }
+
     pub fn sample_self_overhead(&mut self) -> SelfOverhead {
         let Ok(content) = fs::read_to_string("/proc/self/stat") else {
             return SelfOverhead::default();

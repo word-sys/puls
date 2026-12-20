@@ -35,6 +35,9 @@ fn handle_modal_mouse(state: &mut AppState, mouse: MouseEvent, modal: &ModalHitA
             ModalHitKind::Help => {
                 state.help_scroll = state.help_scroll.saturating_add(3);
             }
+            ModalHitKind::Alerts => {
+                state.alerts_scroll = state.alerts_scroll.saturating_add(3);
+            }
             ModalHitKind::Settings => {
                 if state.settings_selected_idx < 7 {
                     state.settings_selected_idx += 1;
@@ -69,6 +72,9 @@ fn handle_modal_mouse(state: &mut AppState, mouse: MouseEvent, modal: &ModalHitA
             }
             ModalHitKind::Help => {
                 state.help_scroll = state.help_scroll.saturating_sub(3);
+            }
+            ModalHitKind::Alerts => {
+                state.alerts_scroll = state.alerts_scroll.saturating_sub(3);
             }
             ModalHitKind::Settings => {
                 state.settings_selected_idx = state.settings_selected_idx.saturating_sub(1);
@@ -109,6 +115,9 @@ fn handle_modal_mouse(state: &mut AppState, mouse: MouseEvent, modal: &ModalHitA
                     }
                     ModalHitKind::Help => {
                         state.show_help_overlay = false;
+                    }
+                    ModalHitKind::Alerts => {
+                        state.show_alerts_modal = false;
                     }
                     ModalHitKind::Settings => {
                         state.show_settings_modal = false;
@@ -265,7 +274,7 @@ fn handle_modal_mouse(state: &mut AppState, mouse: MouseEvent, modal: &ModalHitA
                         }
                     }
                 }
-                ModalHitKind::Help | ModalHitKind::Viewer => {}
+                ModalHitKind::Help | ModalHitKind::Alerts | ModalHitKind::Viewer => {}
             }
         }
     }

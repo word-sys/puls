@@ -920,6 +920,239 @@ pub(super) fn render_help_overlay_modal(
     });
 }
 
+pub(super) fn render_alerts_modal(
+    f: &mut Frame,
+    state: &mut AppState,
+    translator: &Translator,
+    theme: &crate::ui::colors::ColorScheme,
+) {
+    let area = f.size();
+    let width = 88u16.min(area.width.saturating_sub(4)).max(36);
+    let height = 26u16.min(area.height.saturating_sub(2)).max(10);
+    let popup = Rect {
+        x: (area.width.saturating_sub(width)) / 2,
+        y: (area.height.saturating_sub(height)) / 2,
+        width,
+        height,
+    };
+
+    f.render_widget(crate::term::widgets::Clear, popup);
+
+    let mut all_lines = Vec::new();
+    let alerts = &state.alerts;
+
+    if !alerts.active.is_empty() {
+        all_lines.push(Line::from(Span::styled(
+            format!(
+                " ══ {} ({}) ══",
+                translator.t("alerts.section_active"),
+                alerts.active.len()
+            ),
+            Style::default()
+                .fg(theme.error)
+                .add_modifier(Modifier::BOLD),
+        )));
+        for ev in &alerts.active {
+            let color = match ev.severity {
+                crate::alerts::AlertSeverity::Critical => theme.error,
+                crate::alerts::AlertSeverity::Warning => theme.warning,
+                crate::alerts::AlertSeverity::Info => theme.info,
+            };
+            all_lines.push(Line::from(vec![
+                Span::styled(
+                    format!("  [{}] [{}] ", ev.time_str, ev.severity.as_str()),
+                    Style::default().fg(color).add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(ev.message.clone(), Style::default().fg(theme.text)),
+            ]));
+        }
+        all_lines.push(Line::from(""));
+    }
+
+    if !alerts.oom_kills.is_empty() {
+        all_lines.push(Line::from(Span::styled(
+            format!(
+                " ══ {} ({}) ══",
+                translator.t("alerts.section_oom"),
+                alerts.oom_kills.len()
+            ),
+            Style::default()
+                .fg(theme.error)
+                .add_modifier(Modifier::BOLD),
+        )));
+        for oom in alerts.oom_kills.iter().take(10) {
+            let pid_str = oom
+                .pid
+                .map(|p| format!("PID {}", p))
+                .unwrap_or_else(|| "PID ?".to_string());
+            all_lines.push(Line::from(Span::styled(
+                format!("  [{}] {} ({})", oom.timestamp, oom.process, pid_str),
+                Style::default().fg(theme.error),
+            )));
+        }
+        all_lines.push(Line::from(""));
+    }
+
+    if !alerts.anomalies.is_empty() {
+        all_lines.push(Line::from(Span::styled(
+            format!(
+                " ══ {} ({}) ══",
+                translator.t("alerts.section_anomalies"),
+                alerts.anomalies.len()
+            ),
+            Style::default()
+                .fg(theme.warning)
+                .add_modifier(Modifier::BOLD),
+        )));
+        for a in alerts.anomalies.iter().take(10) {
+            all_lines.push(Line::from(Span::styled(
+                format!("  ! {} (PID {}): {}", a.name, a.pid, a.reason),
+                Style::default().fg(theme.warning),
+            )));
+        }
+        all_lines.push(Line::from(""));
+    }
+
+    if !alerts.leak_suspects.is_empty() {
+        all_lines.push(Line::from(Span::styled(
+            format!(
+                " ══ {} ({}) ══",
+                translator.t("alerts.section_leaks"),
+                alerts.leak_suspects.len()
+            ),
+            Style::default()
+                .fg(theme.warning)
+                .add_modifier(Modifier::BOLD),
+        )));
+        for l in alerts.leak_suspects.iter().take(10) {
+            all_lines.push(Line::from(Span::styled(
+                format!(
+                    "  ↗ {} (PID {}): {} -> {} (+{}/m, streak {})",
+                    l.name,
+                    l.pid,
+                    format_size(l.initial_rss),
+                    format_size(l.current_rss),
+                    format_size(l.growth_bytes_per_min),
+                    l.streak
+                ),
+                Style::default().fg(theme.warning),
+            )));
+        }
+        all_lines.push(Line::from(""));
+    }
+
+    if !alerts.disk_predictions.is_empty() {
+        all_lines.push(Line::from(Span::styled(
+            format!(
+                " ══ {} ({}) ══",
+                translator.t("alerts.section_disk_eta"),
+                alerts.disk_predictions.len()
+            ),
+            Style::default()
+                .fg(theme.primary)
+                .add_modifier(Modifier::BOLD),
+        )));
+        for d in alerts.disk_predictions.iter().take(10) {
+            all_lines.push(Line::from(Span::styled(
+                format!(
+                    "  {} ({:.1}%): +{}/s | ETA {}",
+                    d.mount,
+                    d.used_pct,
+                    format_size(d.bytes_per_sec as u64),
+                    crate::alerts::format_eta_hours(d.hours_to_full)
+                ),
+                Style::default().fg(if d.hours_to_full <= 24.0 {
+                    theme.error
+                } else {
+                    theme.warning
+                }),
+            )));
+        }
+        all_lines.push(Line::from(""));
+    }
+
+    all_lines.push(Line::from(Span::styled(
+        format!(
+            " ══ {} ({}) ══",
+            translator.t("alerts.section_history"),
+            alerts.history.len()
+        ),
+        Style::default()
+            .fg(theme.primary)
+            .add_modifier(Modifier::BOLD),
+    )));
+    if alerts.history.is_empty() {
+        all_lines.push(Line::from(Span::styled(
+            format!("  {}", translator.t("alerts.empty")),
+            Style::default().fg(theme.text_secondary),
+        )));
+    } else {
+        for ev in alerts.history.iter().take(60) {
+            let color = match ev.severity {
+                crate::alerts::AlertSeverity::Critical => theme.error,
+                crate::alerts::AlertSeverity::Warning => theme.warning,
+                crate::alerts::AlertSeverity::Info => theme.info,
+            };
+            all_lines.push(Line::from(vec![
+                Span::styled(
+                    format!("  [{}] [{}] ", ev.time_str, ev.severity.as_str()),
+                    Style::default().fg(color),
+                ),
+                Span::styled(
+                    format!("[{}] {}", ev.kind, ev.message),
+                    Style::default().fg(theme.text),
+                ),
+            ]));
+        }
+    }
+
+    let visible = popup.height.saturating_sub(4) as usize;
+    let max_scroll = all_lines.len().saturating_sub(visible);
+    let scroll = state.alerts_scroll.min(max_scroll);
+    let mut display: Vec<Line> = all_lines
+        .into_iter()
+        .skip(scroll)
+        .take(visible.max(1))
+        .collect();
+    display.push(Line::from(Span::styled(
+        format!(" {}", translator.t("alerts.modal_hint")),
+        Style::default().fg(theme.text_secondary),
+    )));
+
+    let border_color = if alerts.active.is_empty() {
+        theme.primary
+    } else {
+        theme.error
+    };
+    let p = Paragraph::new(display).block(
+        Block::default()
+            .title(format!(
+                " {} ({}) ",
+                translator.t("alerts.modal_title"),
+                alerts.total_fired
+            ))
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(
+                Style::default()
+                    .fg(border_color)
+                    .add_modifier(Modifier::BOLD),
+            ),
+    );
+    f.render_widget(p, popup);
+    state.ui_hit_map.modal = Some(crate::types::ModalHitArea {
+        kind: crate::types::ModalHitKind::Alerts,
+        x: popup.x,
+        y: popup.y,
+        width: popup.width,
+        height: popup.height,
+        list_start_row: popup.y + 1,
+        row_step: 1,
+        item_count: 0,
+        scroll_offset: scroll,
+    });
+}
+
 pub(super) fn render_config_confirmation_modal(
     f: &mut Frame,
     key: &str,

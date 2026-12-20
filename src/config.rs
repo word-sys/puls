@@ -18,6 +18,10 @@ pub struct Cli {
     pub compact: bool,
     pub no_color: bool,
     pub snapshot: Option<String>,
+    pub watch: bool,
+    pub watch_count: usize,
+    pub watch_json: bool,
+    pub config_path: Option<String>,
     pub record: Option<String>,
     pub replay: Option<String>,
 }
@@ -40,6 +44,10 @@ impl Cli {
             compact: false,
             no_color: false,
             snapshot: None,
+            watch: false,
+            watch_count: 1,
+            watch_json: false,
+            config_path: None,
             record: None,
             replay: None,
         };
@@ -71,6 +79,10 @@ impl Cli {
                     println!("  --compact            Start in compact layout mode");
                     println!("  --no-color           Disable ANSI colors (also respects NO_COLOR)");
                     println!("  --snapshot [PATH]    Capture single telemetry snapshot (stdout JSON, or .json/.md file) and exit");
+                    println!("  --watch              Headless alert watch mode (exit 0 clean, exit 2 alerts fired)");
+                    println!("  --watch-count <N>    Alert evaluation cycles in --watch mode (default: 1, 0=loop)");
+                    println!("  --watch-json         Emit NDJSON alerts in --watch mode");
+                    println!("  --config <PATH>      Override config.ini path");
                     println!(
                         "  --record <FILE>      Record telemetry frames to a JSONL flight log"
                     );
@@ -141,6 +153,26 @@ impl Cli {
                         cli.snapshot = Some(String::new());
                     }
                 }
+                "--watch" => {
+                    cli.watch = true;
+                }
+                "--watch-count" => {
+                    if i + 1 < args.len() {
+                        i += 1;
+                        if let Ok(n) = args[i].parse::<usize>() {
+                            cli.watch_count = n;
+                        }
+                    }
+                }
+                "--watch-json" => {
+                    cli.watch_json = true;
+                }
+                "--config" => {
+                    if i + 1 < args.len() {
+                        i += 1;
+                        cli.config_path = Some(args[i].clone());
+                    }
+                }
                 "--record" => {
                     if i + 1 < args.len() {
                         i += 1;
@@ -205,6 +237,7 @@ pub struct UserSettings {
     pub saved_filters: Vec<(String, String)>,
     pub pinned_processes: Vec<String>,
     pub pinned_services: Vec<String>,
+    pub alert_rules: crate::alerts::AlertRules,
 }
 
 pub fn load_user_settings() -> UserSettings {
@@ -256,6 +289,97 @@ pub fn parse_settings_from_path(path: &std::path::Path) -> UserSettings {
                                 .map(|s| s.trim().to_string())
                                 .filter(|s| !s.is_empty())
                                 .collect();
+                        }
+                        _ => {}
+                    },
+                    "alerts" => match key.as_str() {
+                        "cpu_pct" => {
+                            if let Ok(v) = val.parse::<f32>() {
+                                settings.alert_rules.cpu_pct = v.clamp(0.0, 100.0);
+                            }
+                        }
+                        "mem_pct" => {
+                            if let Ok(v) = val.parse::<f32>() {
+                                settings.alert_rules.mem_pct = v.clamp(0.0, 100.0);
+                            }
+                        }
+                        "disk_pct" => {
+                            if let Ok(v) = val.parse::<f32>() {
+                                settings.alert_rules.disk_pct = v.clamp(0.0, 100.0);
+                            }
+                        }
+                        "temp_c" => {
+                            if let Ok(v) = val.parse::<f32>() {
+                                settings.alert_rules.temp_c = v.clamp(0.0, 150.0);
+                            }
+                        }
+                        "psi_cpu" => {
+                            if let Ok(v) = val.parse::<f32>() {
+                                settings.alert_rules.psi_cpu = v.clamp(0.0, 100.0);
+                            }
+                        }
+                        "psi_mem" => {
+                            if let Ok(v) = val.parse::<f32>() {
+                                settings.alert_rules.psi_mem = v.clamp(0.0, 100.0);
+                            }
+                        }
+                        "psi_io" => {
+                            if let Ok(v) = val.parse::<f32>() {
+                                settings.alert_rules.psi_io = v.clamp(0.0, 100.0);
+                            }
+                        }
+                        "load_per_core" => {
+                            if let Ok(v) = val.parse::<f32>() {
+                                settings.alert_rules.load_per_core = v.max(0.0);
+                            }
+                        }
+                        "container_restarts" => {
+                            if let Ok(v) = val.parse::<u32>() {
+                                settings.alert_rules.container_restarts = v;
+                            }
+                        }
+                        "cooldown_secs" => {
+                            if let Ok(v) = val.parse::<u64>() {
+                                settings.alert_rules.cooldown_secs = v;
+                            }
+                        }
+                        "notify_desktop" => {
+                            settings.alert_rules.notify_desktop = val == "true" || val == "1";
+                        }
+                        "on_alert_cmd" => {
+                            if !val.is_empty() {
+                                settings.alert_rules.on_alert_cmd = Some(val.to_string());
+                            }
+                        }
+                        "log_file" => {
+                            if !val.is_empty() {
+                                settings.alert_rules.log_file = Some(val.to_string());
+                            }
+                        }
+                        "cpu_spike_delta" => {
+                            if let Ok(v) = val.parse::<f32>() {
+                                settings.alert_rules.cpu_spike_delta = v.max(0.0);
+                            }
+                        }
+                        "rss_spike_mb" => {
+                            if let Ok(v) = val.parse::<u64>() {
+                                settings.alert_rules.rss_spike_mb = v;
+                            }
+                        }
+                        "leak_samples" => {
+                            if let Ok(v) = val.parse::<usize>() {
+                                settings.alert_rules.leak_samples = v;
+                            }
+                        }
+                        "leak_min_growth_mb" => {
+                            if let Ok(v) = val.parse::<u64>() {
+                                settings.alert_rules.leak_min_growth_mb = v;
+                            }
+                        }
+                        "disk_eta_warn_hours" => {
+                            if let Ok(v) = val.parse::<f64>() {
+                                settings.alert_rules.disk_eta_warn_hours = v.max(0.0);
+                            }
                         }
                         _ => {}
                     },
@@ -316,6 +440,7 @@ pub fn save_full_user_settings(
     saved_filters: &[(String, String)],
     pinned_processes: &[String],
     pinned_services: &[String],
+    alert_rules: &crate::alerts::AlertRules,
 ) -> Result<(), std::io::Error> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
@@ -348,13 +473,57 @@ pub fn save_full_user_settings(
             content.push_str(&format!("services = {}\n", pinned_services.join(",")));
         }
     }
+    if !alert_rules.is_default() {
+        content.push_str("\n[alerts]\n");
+        content.push_str(&format!("cpu_pct = {}\n", alert_rules.cpu_pct));
+        content.push_str(&format!("mem_pct = {}\n", alert_rules.mem_pct));
+        content.push_str(&format!("disk_pct = {}\n", alert_rules.disk_pct));
+        content.push_str(&format!("temp_c = {}\n", alert_rules.temp_c));
+        content.push_str(&format!("psi_cpu = {}\n", alert_rules.psi_cpu));
+        content.push_str(&format!("psi_mem = {}\n", alert_rules.psi_mem));
+        content.push_str(&format!("psi_io = {}\n", alert_rules.psi_io));
+        content.push_str(&format!("load_per_core = {}\n", alert_rules.load_per_core));
+        content.push_str(&format!(
+            "container_restarts = {}\n",
+            alert_rules.container_restarts
+        ));
+        content.push_str(&format!("cooldown_secs = {}\n", alert_rules.cooldown_secs));
+        content.push_str(&format!(
+            "notify_desktop = {}\n",
+            alert_rules.notify_desktop
+        ));
+        if let Some(ref cmd) = alert_rules.on_alert_cmd {
+            content.push_str(&format!("on_alert_cmd = {}\n", cmd));
+        }
+        if let Some(ref lf) = alert_rules.log_file {
+            content.push_str(&format!("log_file = {}\n", lf));
+        }
+        content.push_str(&format!(
+            "cpu_spike_delta = {}\n",
+            alert_rules.cpu_spike_delta
+        ));
+        content.push_str(&format!("rss_spike_mb = {}\n", alert_rules.rss_spike_mb));
+        content.push_str(&format!("leak_samples = {}\n", alert_rules.leak_samples));
+        content.push_str(&format!(
+            "leak_min_growth_mb = {}\n",
+            alert_rules.leak_min_growth_mb
+        ));
+        content.push_str(&format!(
+            "disk_eta_warn_hours = {}\n",
+            alert_rules.disk_eta_warn_hours
+        ));
+    }
     std::fs::write(path, content)?;
     Ok(())
 }
 
 impl From<Cli> for AppConfig {
     fn from(cli: Cli) -> Self {
-        let saved = load_user_settings();
+        let saved = if let Some(ref custom_path) = cli.config_path {
+            parse_settings_from_path(std::path::Path::new(custom_path))
+        } else {
+            load_user_settings()
+        };
 
         let language = if cli.tr {
             Language::Turkish
@@ -400,6 +569,9 @@ impl From<Cli> for AppConfig {
             saved_filters: saved.saved_filters,
             pinned_processes: saved.pinned_processes,
             pinned_services: saved.pinned_services,
+            alert_rules: saved.alert_rules,
+            watch_count: cli.watch_count,
+            watch_json: cli.watch_json,
             record_path: cli.record,
             replay_path: cli.replay,
         }
@@ -457,6 +629,9 @@ impl Default for AppConfig {
             saved_filters: Vec::new(),
             pinned_processes: Vec::new(),
             pinned_services: Vec::new(),
+            alert_rules: crate::alerts::AlertRules::default(),
+            watch_count: 1,
+            watch_json: false,
             record_path: None,
             replay_path: None,
         }
@@ -489,6 +664,15 @@ mod tests {
         let filters = vec![("web".to_string(), "port:443".to_string())];
         let pin_p = vec!["sshd".to_string(), "nginx".to_string()];
         let pin_s = vec!["ssh.service".to_string()];
+        let alert_rules = crate::alerts::AlertRules {
+            cpu_pct: 75.0,
+            mem_pct: 80.0,
+            notify_desktop: true,
+            log_file: Some("/tmp/puls_alerts.log".to_string()),
+            on_alert_cmd: Some("echo alert".to_string()),
+            cooldown_secs: 120,
+            ..Default::default()
+        };
         save_full_user_settings(
             &roundtrip_file,
             Language::German,
@@ -503,6 +687,7 @@ mod tests {
             &filters,
             &pin_p,
             &pin_s,
+            &alert_rules,
         )
         .unwrap();
         let rt = parse_settings_from_path(&roundtrip_file);
@@ -516,6 +701,7 @@ mod tests {
         assert_eq!(rt.saved_filters, filters);
         assert_eq!(rt.pinned_processes, pin_p);
         assert_eq!(rt.pinned_services, pin_s);
+        assert_eq!(rt.alert_rules, alert_rules);
 
         let _ = std::fs::remove_dir_all(&temp_dir);
     }

@@ -566,5 +566,19 @@ pub(super) fn dict() -> HashMap<&'static str, &'static str> {
     map.insert("proc_detail.history_rss", "RSS-Verlauf");
     map.insert("proc_detail.history_io", "I/O-Verlauf");
     map.insert("ui.too_small", "Terminal zu klein: {}x{} (min 40x12)");
+    map.insert("alerts.banner_prefix", "{} Warnung(en):");
+    map.insert("alerts.banner_hint", "[A: Verlauf | x: Ausblenden]");
+    map.insert("alerts.modal_title", "Warnungen & Anomalieverlauf");
+    map.insert(
+        "alerts.modal_hint",
+        "↑↓/PgUp/PgDn: Scrollen | c: Leeren | A/Esc: Schließen",
+    );
+    map.insert("alerts.empty", "Keine Warnungen aufgezeichnet.");
+    map.insert("alerts.section_active", "Aktive Warnungen");
+    map.insert("alerts.section_history", "Verlauf");
+    map.insert("alerts.section_anomalies", "Prozess-Anomalien");
+    map.insert("alerts.section_leaks", "Speicherleck-Verdacht");
+    map.insert("alerts.section_disk_eta", "Festplatten-Prognosen");
+    map.insert("alerts.section_oom", "OOM-Kill-Ereignisse");
     map
 }

@@ -117,6 +117,44 @@ pub(crate) fn handle_help_overlay_key(
     true
 }
 
+pub(crate) fn handle_alerts_modal_key(
+    state: &mut AppState,
+    key: crate::term::event::KeyEvent,
+) -> bool {
+    if !state.show_alerts_modal {
+        return false;
+    }
+    match key.code {
+        KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('Q') | KeyCode::Char('A') => {
+            state.show_alerts_modal = false;
+        }
+        KeyCode::Down | KeyCode::Char('j') => {
+            state.alerts_scroll = state.alerts_scroll.saturating_add(1);
+        }
+        KeyCode::Up | KeyCode::Char('k') => {
+            state.alerts_scroll = state.alerts_scroll.saturating_sub(1);
+        }
+        KeyCode::PageDown => {
+            state.alerts_scroll = state.alerts_scroll.saturating_add(10);
+        }
+        KeyCode::PageUp => {
+            state.alerts_scroll = state.alerts_scroll.saturating_sub(10);
+        }
+        KeyCode::Home => {
+            state.alerts_scroll = 0;
+        }
+        KeyCode::Char('c') | KeyCode::Char('C') => {
+            state.alerts.history.clear();
+            state.alerts.oom_kills.clear();
+            state.alerts.total_fired = 0;
+            state.clear_alerts_requested = true;
+            state.alerts_scroll = 0;
+        }
+        _ => {}
+    }
+    true
+}
+
 pub(crate) fn handle_settings_modal_key(
     state: &mut AppState,
     key: crate::term::event::KeyEvent,
