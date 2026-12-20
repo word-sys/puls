@@ -5,6 +5,64 @@ pub(crate) fn handle_filter_replay_export_keys(
     key: crate::term::event::KeyEvent,
 ) -> Option<bool> {
     match key.code {
+        KeyCode::Char(':')
+            if !state.editing_filter
+                && state.editing_config.is_none()
+                && state.editing_service.is_none() =>
+        {
+            state.show_command_palette = true;
+            state.palette_query.clear();
+            state.palette_selected_idx = 0;
+        }
+
+        KeyCode::Char('p') | KeyCode::Char('P')
+            if key.modifiers.contains(KeyModifiers::CONTROL)
+                && !state.editing_filter
+                && state.editing_config.is_none()
+                && state.editing_service.is_none() =>
+        {
+            state.show_command_palette = true;
+            state.palette_query.clear();
+            state.palette_selected_idx = 0;
+        }
+
+        KeyCode::Char('?')
+            if !state.editing_filter
+                && state.editing_config.is_none()
+                && state.editing_service.is_none() =>
+        {
+            state.show_help_overlay = true;
+            state.help_scroll = 0;
+        }
+
+        KeyCode::Char('C')
+            if !state.editing_filter
+                && state.editing_config.is_none()
+                && state.editing_service.is_none() =>
+        {
+            state.compact_mode = !state.compact_mode;
+            persist_settings(state);
+        }
+
+        KeyCode::Char('f') | KeyCode::Char('F')
+            if key.modifiers.contains(KeyModifiers::CONTROL)
+                && state.active_tab == 1
+                && !state.filter_text.is_empty() =>
+        {
+            crate::palette::execute_palette_action(
+                state,
+                crate::palette::PaletteAction::SaveCurrentFilter,
+            );
+        }
+
+        KeyCode::Char('\'')
+            if state.active_tab == 1
+                && !state.editing_filter
+                && !state.saved_filters.is_empty() =>
+        {
+            cycle_saved_filter(state);
+        }
+
         KeyCode::Char('/') if state.active_tab == 9 && !state.editing_filter => {
             state.editing_filter = true;
             state.edit_buffer = state.log_filter.clone();
@@ -294,7 +352,8 @@ pub(crate) fn handle_settings_theme_keys(
             persist_settings(state);
         }
         KeyCode::Char('t') | KeyCode::Char('T') => {
-            state.current_theme = (state.current_theme + 1) % crate::ui::colors::THEME_COUNT;
+            let total = (crate::ui::colors::THEME_COUNT + state.custom_themes.len()).max(1);
+            state.current_theme = (state.current_theme + 1) % total;
             persist_settings(state);
         }
         KeyCode::Char('L') => {
@@ -320,9 +379,33 @@ pub(crate) fn handle_shortcut_keys(
             state.show_system_processes = !state.show_system_processes;
         }
 
-        KeyCode::Char('h') | KeyCode::F(1) => {}
+        KeyCode::Char('h') | KeyCode::F(1) => {
+            state.show_help_overlay = true;
+            state.help_scroll = 0;
+        }
 
         _ => return None,
     }
     Some(false)
+}
+
+pub(crate) fn cycle_saved_filter(state: &mut AppState) {
+    if state.saved_filters.is_empty() {
+        return;
+    }
+    match state.active_saved_filter_idx {
+        None => {
+            state.active_saved_filter_idx = Some(0);
+            state.filter_text = state.saved_filters[0].1.clone();
+        }
+        Some(idx) if idx + 1 < state.saved_filters.len() => {
+            state.active_saved_filter_idx = Some(idx + 1);
+            state.filter_text = state.saved_filters[idx + 1].1.clone();
+        }
+        Some(_) => {
+            state.active_saved_filter_idx = None;
+            state.filter_text.clear();
+        }
+    }
+    state.process_table_state.select(Some(0));
 }

@@ -80,31 +80,129 @@ fn inline_bar_spans(filled: usize, total: usize, fill_color: Color) -> Vec<Span<
     spans
 }
 
+pub(super) fn sort_header(label: &str, active: bool, ascending: bool) -> String {
+    if !active {
+        label.to_string()
+    } else if ascending {
+        format!("{} ▲", label)
+    } else {
+        format!("{} ▼", label)
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn record_table_hit(
+    hit_map: &mut crate::types::UiHitMap,
+    tab: usize,
+    table_id: u8,
+    table_area: Rect,
+    widths: &[Constraint],
+    left_inset: u16,
+    header_bottom_margin: u16,
+    row_offset: usize,
+    data_len: usize,
+) {
+    if table_area.height < 3 || table_area.width < 4 {
+        return;
+    }
+    let inner_x = table_area.x.saturating_add(1).saturating_add(left_inset);
+    let inner_w = table_area
+        .width
+        .saturating_sub(2)
+        .saturating_sub(left_inset);
+    let header_row = table_area.y.saturating_add(1);
+    let data_start_row = header_row
+        .saturating_add(1)
+        .saturating_add(header_bottom_margin);
+    let data_end_row = table_area.bottom().saturating_sub(1);
+
+    let inner_rect = Rect::new(inner_x, header_row, inner_w, 1);
+    let cols = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints(widths)
+        .split(inner_rect);
+    let col_bounds: Vec<(u16, u16)> = cols.iter().map(|r| (r.x, r.right())).collect();
+
+    hit_map.tables.push(crate::types::TableHitArea {
+        tab,
+        table_id,
+        header_row,
+        data_start_row,
+        data_end_row,
+        left: table_area.x,
+        right: table_area.right(),
+        col_bounds,
+        row_offset,
+        data_len,
+    });
+}
+
 pub fn render_ui(f: &mut Frame, state: &mut AppState, is_safe_mode: bool, translator: &Translator) {
-    let theme_manager = crate::ui::colors::ThemeManager::from_index(state.current_theme);
-    let theme = theme_manager.get_theme();
-    let canvas_bg = if state.transparent_background {
+    state.ui_hit_map.clear();
+    let theme = crate::ui::colors::ThemeManager::resolve(
+        state.current_theme,
+        &state.custom_themes,
+        state.no_color,
+    );
+    let theme = &theme;
+    let canvas_bg = if state.transparent_background || state.no_color {
         Color::Reset
     } else {
         theme.background
     };
+    let area = f.size();
     f.render_widget(
         Block::default().style(Style::default().bg(canvas_bg).fg(theme.text)),
-        f.size(),
+        area,
     );
 
-    let main_layout = create_main_layout(f.size());
+    if area.width < 40 || area.height < 12 {
+        let msg = translator
+            .t("ui.too_small")
+            .replacen("{}", &area.width.to_string(), 1)
+            .replacen("{}", &area.height.to_string(), 1);
+        let p = Paragraph::new(msg)
+            .alignment(Alignment::Center)
+            .style(
+                Style::default()
+                    .fg(theme.warning)
+                    .add_modifier(Modifier::BOLD),
+            )
+            .block(
+                Block::default()
+                    .borders(Borders::ALL)
+                    .border_type(BorderType::Rounded)
+                    .border_style(Style::default().fg(theme.border)),
+            );
+        f.render_widget(p, area);
+        return;
+    }
 
-    render_tab_bar(
-        f,
-        state,
-        main_layout.tab_area,
-        is_safe_mode,
-        translator,
-        theme,
-    );
+    let is_compact = state.compact_mode || area.width < 80 || area.height < 24;
+    state.ui_hit_map.compact = is_compact;
+    let main_layout = create_main_layout_mode(area, is_compact);
 
-    render_summary_bar(f, state, main_layout.summary_area, translator, theme);
+    if is_compact {
+        render_compact_tab_bar(
+            f,
+            state,
+            main_layout.tab_area,
+            is_safe_mode,
+            translator,
+            theme,
+        );
+        render_compact_summary_bar(f, state, main_layout.summary_area, translator, theme);
+    } else {
+        render_tab_bar(
+            f,
+            state,
+            main_layout.tab_area,
+            is_safe_mode,
+            translator,
+            theme,
+        );
+        render_summary_bar(f, state, main_layout.summary_area, translator, theme);
+    }
 
     match state.active_tab {
         0 => render_dashboard_tab(f, state, main_layout.content_area, translator, theme),
@@ -140,7 +238,7 @@ pub fn render_ui(f: &mut Frame, state: &mut AppState, is_safe_mode: bool, transl
     render_footer(f, state, main_layout.footer_area, translator);
 
     if let Some((name, status)) = &state.service_status_modal {
-        render_service_status_modal(f, name, status, translator, theme);
+        render_service_status_modal(f, &mut state.ui_hit_map, name, status, translator, theme);
     }
 
     if let Some(pid) = state.pending_kill_pid {
@@ -148,7 +246,15 @@ pub fn render_ui(f: &mut Frame, state: &mut AppState, is_safe_mode: bool, transl
     }
 
     if let Some((pid, name, selected_idx)) = &state.signal_modal {
-        render_signal_modal(f, *pid, name, *selected_idx, translator, theme);
+        render_signal_modal(
+            f,
+            &mut state.ui_hit_map,
+            *pid,
+            name,
+            *selected_idx,
+            translator,
+            theme,
+        );
     }
 
     if let Some((action, name)) = &state.pending_service_action {
@@ -160,7 +266,16 @@ pub fn render_ui(f: &mut Frame, state: &mut AppState, is_safe_mode: bool, transl
     }
 
     if let Some((name, id, logs, scroll)) = &state.viewing_container_logs {
-        render_container_logs_modal(f, name, id, logs, *scroll, translator, theme);
+        render_container_logs_modal(
+            f,
+            &mut state.ui_hit_map,
+            name,
+            id,
+            logs,
+            *scroll,
+            translator,
+            theme,
+        );
     }
 
     if let Some((idx, new_value)) = &state.pending_config_confirmation {
@@ -177,7 +292,7 @@ pub fn render_ui(f: &mut Frame, state: &mut AppState, is_safe_mode: bool, transl
     }
 
     if let Some(log) = &state.viewing_log {
-        render_log_details_modal(f, log, translator, theme);
+        render_log_details_modal(f, &mut state.ui_hit_map, log, translator, theme);
     }
 
     if state.pending_grub_update_confirmation {
@@ -185,15 +300,23 @@ pub fn render_ui(f: &mut Frame, state: &mut AppState, is_safe_mode: bool, transl
     }
 
     if let Some((pid, name, mask, cursor)) = &state.affinity_modal {
-        render_affinity_modal(f, *pid, name, mask, *cursor, theme);
+        render_affinity_modal(f, &mut state.ui_hit_map, *pid, name, mask, *cursor, theme);
     }
 
     if let Some((pid, name, selected_idx)) = &state.ioprio_modal {
-        render_ioprio_modal(f, *pid, name, *selected_idx, theme);
+        render_ioprio_modal(f, &mut state.ui_hit_map, *pid, name, *selected_idx, theme);
     }
 
     if state.show_settings_modal {
         render_settings_modal(f, state, translator, theme);
+    }
+
+    if state.show_help_overlay {
+        render_help_overlay_modal(f, state, translator, theme);
+    }
+
+    if state.show_command_palette {
+        render_command_palette_modal(f, state, translator, theme);
     }
 }
 
@@ -368,5 +491,110 @@ mod tests {
         term.draw(|f| render_ui(f, &mut state, false, &translator))
             .unwrap();
         assert!(!term.backend_mut().is_empty());
+    }
+
+    #[test]
+    fn test_phase3_ui_compact_too_small_pins_history_and_modals() {
+        let mut term = crate::term::Terminal::new(Vec::<u8>::new()).unwrap();
+        let translator = crate::language::Translator::new(crate::language::Language::English);
+        let mut state = AppState::default();
+
+        term.draw_at(Rect::new(0, 0, 30, 10), |f| {
+            render_ui(f, &mut state, false, &translator)
+        })
+        .unwrap();
+        let too_small_out = String::from_utf8_lossy(term.backend_mut()).to_string();
+        assert!(too_small_out.contains("30x10"));
+        assert!(!too_small_out.contains("\x1b[40m"));
+        assert!(!too_small_out.contains("\x1b[48;2;0;0;0m"));
+        term.backend_mut().clear();
+
+        state.pinned_processes.push("sshd".to_string());
+        state.pinned_services.push("ssh.service".to_string());
+        state
+            .dynamic_data
+            .processes
+            .push(crate::types::ProcessInfo {
+                pid: "42".to_string(),
+                name: "sshd".to_string(),
+                cpu: 2.5,
+                mem: 10 * 1024 * 1024,
+                disk_read: 0,
+                disk_write: 0,
+                user: "root".to_string(),
+                status: "Running".to_string(),
+                parent_pid: None,
+                tree_prefix: String::new(),
+                nice: 0,
+                cgroup_unit: Some("ssh.service".to_string()),
+            });
+        state.services.push(crate::types::ServiceInfo {
+            name: "ssh.service".to_string(),
+            status: "active".to_string(),
+            enabled: true,
+            can_start: true,
+            can_stop: true,
+        });
+
+        term.draw_at(Rect::new(0, 0, 70, 20), |f| {
+            render_ui(f, &mut state, false, &translator)
+        })
+        .unwrap();
+        assert!(state.ui_hit_map.compact);
+        let compact_out = String::from_utf8_lossy(term.backend_mut()).to_string();
+        assert!(compact_out.contains("sshd"));
+        assert!(!compact_out.contains("\x1b[40m"));
+        assert!(!compact_out.contains("\x1b[48;2;0;0;0m"));
+        term.backend_mut().clear();
+
+        state.active_tab = 1;
+        state.selected_pid = Some(crate::types::Pid::from(42u32));
+        state.dynamic_data.detailed_process = Some(crate::types::DetailedProcessInfo {
+            pid: "42".to_string(),
+            name: "sshd".to_string(),
+            user: "root".to_string(),
+            status: "Running".to_string(),
+            cpu_usage: 12.5,
+            memory_rss: 16 * 1024 * 1024,
+            ..Default::default()
+        });
+        for i in 0..10 {
+            state.process_history.push_sample(
+                crate::types::Pid::from(42u32),
+                i as f32 * 5.0,
+                (10 + i) as u64 * 1024 * 1024,
+                i as u64 * 4096,
+                60,
+            );
+        }
+        term.draw_at(Rect::new(0, 0, 120, 36), |f| {
+            render_ui(f, &mut state, false, &translator)
+        })
+        .unwrap();
+        let detail_out = String::from_utf8_lossy(term.backend_mut()).to_string();
+        assert!(detail_out.contains("CPU History"));
+        assert!(detail_out.contains("RSS History"));
+        assert!(!detail_out.contains("\x1b[40m"));
+        term.backend_mut().clear();
+
+        state.show_command_palette = true;
+        term.draw_at(Rect::new(0, 0, 100, 30), |f| {
+            render_ui(f, &mut state, false, &translator)
+        })
+        .unwrap();
+        let palette_out = String::from_utf8_lossy(term.backend_mut()).to_string();
+        assert!(palette_out.contains("Command Palette"));
+        assert!(!palette_out.contains("\x1b[40m"));
+        term.backend_mut().clear();
+
+        state.show_command_palette = false;
+        state.show_help_overlay = true;
+        term.draw_at(Rect::new(0, 0, 100, 30), |f| {
+            render_ui(f, &mut state, false, &translator)
+        })
+        .unwrap();
+        let help_out = String::from_utf8_lossy(term.backend_mut()).to_string();
+        assert!(help_out.contains("Keybindings"));
+        assert!(!help_out.contains("\x1b[40m"));
     }
 }

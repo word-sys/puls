@@ -277,6 +277,7 @@ pub struct Terminal<W: Write> {
     current: Buffer,
     previous: Buffer,
     force_full_redraw: bool,
+    no_color: bool,
     out_buf: String,
 }
 
@@ -289,8 +290,41 @@ impl<W: Write> Terminal<W> {
             current: Buffer::empty(area),
             previous: Buffer::empty(area),
             force_full_redraw: true,
+            no_color: false,
             out_buf: String::with_capacity(32 * 1024),
         })
+    }
+
+    pub fn set_no_color(&mut self, no_color: bool) {
+        self.no_color = no_color;
+    }
+
+    #[cfg(test)]
+    pub fn draw_at<F>(&mut self, area: Rect, render_fn: F) -> io::Result<()>
+    where
+        F: FnOnce(&mut Frame<'_>),
+    {
+        self.current.resize(area);
+        self.previous.resize(area);
+        self.current.reset();
+        {
+            let mut frame = Frame {
+                buffer: &mut self.current,
+            };
+            render_fn(&mut frame);
+        }
+        self.out_buf.clear();
+        emit_diff_with_color(
+            &self.previous,
+            &self.current,
+            true,
+            self.no_color,
+            &mut self.out_buf,
+        );
+        self.writer.write_all(self.out_buf.as_bytes())?;
+        self.writer.flush()?;
+        std::mem::swap(&mut self.current, &mut self.previous);
+        Ok(())
     }
 
     pub fn draw<F>(&mut self, render_fn: F) -> io::Result<()>
@@ -319,13 +353,16 @@ impl<W: Write> Terminal<W> {
         self.out_buf.push_str("\x1b[?2026h");
         if self.force_full_redraw {
             self.out_buf.push_str("\x1b[0m");
-            Color::Reset.write_bg_ansi(&mut self.out_buf);
+            if !self.no_color {
+                Color::Reset.write_bg_ansi(&mut self.out_buf);
+            }
             self.out_buf.push_str("\x1b[2J");
         }
-        emit_diff(
+        emit_diff_with_color(
             &self.previous,
             &self.current,
             self.force_full_redraw,
+            self.no_color,
             &mut self.out_buf,
         );
         self.out_buf.push_str("\x1b[0m\x1b[?2026l");
@@ -347,7 +384,18 @@ impl<W: Write> Terminal<W> {
     }
 }
 
+#[cfg(test)]
 pub fn emit_diff(prev: &Buffer, curr: &Buffer, full: bool, out: &mut String) {
+    emit_diff_with_color(prev, curr, full, false, out);
+}
+
+pub fn emit_diff_with_color(
+    prev: &Buffer,
+    curr: &Buffer,
+    full: bool,
+    no_color: bool,
+    out: &mut String,
+) {
     let w = curr.area.width as usize;
     let h = curr.area.height as usize;
 
@@ -388,13 +436,15 @@ pub fn emit_diff(prev: &Buffer, curr: &Buffer, full: bool, out: &mut String) {
                 style_initialized = true;
             }
 
-            if cell.fg != cur_fg {
-                cell.fg.write_fg_ansi(out);
-                cur_fg = cell.fg;
-            }
-            if cell.bg != cur_bg {
-                cell.bg.write_bg_ansi(out);
-                cur_bg = cell.bg;
+            if !no_color {
+                if cell.fg != cur_fg {
+                    cell.fg.write_fg_ansi(out);
+                    cur_fg = cell.fg;
+                }
+                if cell.bg != cur_bg {
+                    cell.bg.write_bg_ansi(out);
+                    cur_bg = cell.bg;
+                }
             }
 
             out.push_str(cell.symbol.as_str());
@@ -455,5 +505,31 @@ mod tests {
         sym.clear();
         assert_eq!(sym.as_str(), "");
         assert!(std::mem::size_of::<BufferCell>() <= 24);
+    }
+
+    #[test]
+    fn test_emit_diff_no_color_strips_sgr_colors() {
+        let area = Rect::new(0, 0, 10, 2);
+        let prev = Buffer::empty(area);
+        let mut curr = Buffer::empty(area);
+        curr.set_stringn(
+            0,
+            0,
+            "OK",
+            4,
+            Style::default()
+                .fg(Color::Red)
+                .bg(Color::Blue)
+                .add_modifier(Modifier::BOLD | Modifier::REVERSED),
+        );
+        let mut out = String::new();
+        emit_diff_with_color(&prev, &curr, false, true, &mut out);
+        assert!(out.contains("OK"));
+        assert!(out.contains("\x1b[1m"));
+        assert!(out.contains("\x1b[7m"));
+        assert!(!out.contains("\x1b[3"));
+        assert!(!out.contains("\x1b[4"));
+        assert!(!out.contains("\x1b[9"));
+        assert!(!out.contains("\x1b[10"));
     }
 }

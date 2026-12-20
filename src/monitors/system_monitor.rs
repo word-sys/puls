@@ -344,9 +344,40 @@ impl SystemMonitor {
         let mut next_io = HashMap::with_capacity(scanned.len());
         let mut next_cpu = HashMap::with_capacity(scanned.len());
 
-        let filter_lower = filter.trim().to_lowercase();
-        let has_filter = !filter_lower.is_empty();
+        let query = crate::filter::ProcessFilterQuery::parse(filter);
+        let port_pids = if query.needs_sockets() {
+            let wanted = query.all_ports();
+            let mut set = std::collections::HashSet::new();
+            for s in crate::monitors::network_sockets::get_active_sockets() {
+                if wanted.contains(&s.local_port) || wanted.contains(&s.remote_port) {
+                    if let Some(spid) = s.pid {
+                        set.insert(spid);
+                    }
+                }
+            }
+            Some(set)
+        } else {
+            None
+        };
         let mut processes = Vec::with_capacity(scanned.len());
+        let mut file_match = |p_pid: u32, needle: &str| {
+            let fd_dir = format!("/proc/{}/fd", p_pid);
+            let Ok(entries) = fs::read_dir(fd_dir) else {
+                return false;
+            };
+            for entry in entries.flatten() {
+                if let Ok(target) = fs::read_link(entry.path()) {
+                    if target
+                        .to_string_lossy()
+                        .to_ascii_lowercase()
+                        .contains(needle)
+                    {
+                        return true;
+                    }
+                }
+            }
+            false
+        };
 
         for proc_item in scanned {
             let pid = proc_item.pid;
@@ -375,18 +406,23 @@ impl SystemMonitor {
                 continue;
             }
 
-            if has_filter {
-                let matches_name = proc_item.stat.comm.to_lowercase().contains(&filter_lower);
-                let matches_pid = !matches_name && pid.to_string().contains(&filter_lower);
-                if !matches_name && !matches_pid {
-                    continue;
-                }
-            }
-
             let user = self
                 .users_cache
                 .get_user_by_uid(proc_item.uid)
                 .unwrap_or_else(|| proc_item.uid.to_string());
+
+            if !query.is_empty()
+                && !query.matches(
+                    pid.as_u32(),
+                    &proc_item.stat.comm,
+                    &user,
+                    proc_item.cgroup_unit.as_deref(),
+                    port_pids.as_ref(),
+                    &mut file_match,
+                )
+            {
+                continue;
+            }
 
             let mut status = procfs::proc_state_name(proc_item.stat.state).to_string();
             if pid.as_u32() == self.self_pid || cpu > 0.0 {
@@ -968,6 +1004,73 @@ pub fn sort_processes(
     total_memory: u64,
 ) {
     match sort_by {
+        ProcessSortBy::Pid => {
+            processes.sort_by(|a, b| {
+                let ap = a.pid.parse::<u32>().unwrap_or(0);
+                let bp = b.pid.parse::<u32>().unwrap_or(0);
+                let cmp = ap.cmp(&bp);
+                if ascending {
+                    cmp
+                } else {
+                    cmp.reverse()
+                }
+            });
+        }
+        ProcessSortBy::Cgroup => {
+            processes.sort_by(|a, b| {
+                let ac = a.cgroup_unit.as_deref().unwrap_or("");
+                let bc = b.cgroup_unit.as_deref().unwrap_or("");
+                let cmp = ac.to_ascii_lowercase().cmp(&bc.to_ascii_lowercase());
+                if ascending {
+                    cmp
+                } else {
+                    cmp.reverse()
+                }
+            });
+        }
+        ProcessSortBy::User => {
+            processes.sort_by(|a, b| {
+                let cmp = a
+                    .user
+                    .to_ascii_lowercase()
+                    .cmp(&b.user.to_ascii_lowercase());
+                if ascending {
+                    cmp
+                } else {
+                    cmp.reverse()
+                }
+            });
+        }
+        ProcessSortBy::Nice => {
+            processes.sort_by(|a, b| {
+                let cmp = a.nice.cmp(&b.nice);
+                if ascending {
+                    cmp
+                } else {
+                    cmp.reverse()
+                }
+            });
+        }
+        ProcessSortBy::DiskRead => {
+            processes.sort_by(|a, b| {
+                let cmp = a.disk_read.cmp(&b.disk_read);
+                if ascending {
+                    cmp
+                } else {
+                    cmp.reverse()
+                }
+            });
+        }
+        ProcessSortBy::DiskWrite => {
+            processes.sort_by(|a, b| {
+                let cmp = a.disk_write.cmp(&b.disk_write);
+                if ascending {
+                    cmp
+                } else {
+                    cmp.reverse()
+                }
+            });
+        }
         ProcessSortBy::Cpu => {
             processes.sort_by(|a, b| {
                 let cmp = a
@@ -993,7 +1096,10 @@ pub fn sort_processes(
         }
         ProcessSortBy::Name => {
             processes.sort_by(|a, b| {
-                let cmp = a.name.cmp(&b.name);
+                let cmp = a
+                    .name
+                    .to_ascii_lowercase()
+                    .cmp(&b.name.to_ascii_lowercase());
                 if ascending {
                     cmp
                 } else {
@@ -1002,9 +1108,10 @@ pub fn sort_processes(
             });
         }
         ProcessSortBy::General => {
+            let mem_denom = total_memory.max(1) as f32;
             processes.sort_by(|a, b| {
-                let a_score = a.cpu + (a.mem as f32 / total_memory as f32 * 100.0);
-                let b_score = b.cpu + (b.mem as f32 / total_memory as f32 * 100.0);
+                let a_score = a.cpu + (a.mem as f32 / mem_denom * 100.0);
+                let b_score = b.cpu + (b.mem as f32 / mem_denom * 100.0);
                 let cmp = a_score
                     .partial_cmp(&b_score)
                     .unwrap_or(std::cmp::Ordering::Equal);
@@ -1295,5 +1402,52 @@ mod tests {
         assert!(oh.rss_bytes > 0);
         assert!(oh.cpu_percent.is_finite());
         assert!((0.0..=100.0).contains(&oh.cpu_percent));
+    }
+
+    #[test]
+    fn test_sort_processes_extended_variants() {
+        let make = |pid: &str, name: &str, user: &str, cgroup: &str, nice: i32, r: u64, w: u64| {
+            ProcessInfo {
+                pid: pid.to_string(),
+                name: name.to_string(),
+                cpu: 1.0,
+                mem: 100,
+                disk_read: r,
+                disk_write: w,
+                user: user.to_string(),
+                status: "Running".to_string(),
+                parent_pid: None,
+                tree_prefix: String::new(),
+                nice,
+                cgroup_unit: Some(cgroup.to_string()),
+            }
+        };
+        let mut procs = vec![
+            make("200", "beta", "zoe", "svc-b.service", 5, 10, 90),
+            make("100", "alpha", "alice", "svc-a.service", -5, 80, 20),
+        ];
+
+        sort_processes(&mut procs, &ProcessSortBy::Pid, true, 1000);
+        assert_eq!(procs[0].pid, "100");
+        sort_processes(&mut procs, &ProcessSortBy::Cgroup, true, 1000);
+        assert_eq!(procs[0].cgroup_unit.as_deref(), Some("svc-a.service"));
+        sort_processes(&mut procs, &ProcessSortBy::User, true, 1000);
+        assert_eq!(procs[0].user, "alice");
+        sort_processes(&mut procs, &ProcessSortBy::Nice, true, 1000);
+        assert_eq!(procs[0].nice, -5);
+        sort_processes(&mut procs, &ProcessSortBy::DiskRead, false, 1000);
+        assert_eq!(procs[0].disk_read, 80);
+        sort_processes(&mut procs, &ProcessSortBy::DiskWrite, false, 1000);
+        assert_eq!(procs[0].disk_write, 90);
+    }
+
+    #[test]
+    fn test_update_processes_structured_filter() {
+        let mut monitor = SystemMonitor::new();
+        let my_pid = std::process::id().to_string();
+        let procs = monitor.update_processes(true, "re:^puls");
+        assert!(procs.iter().any(|p| p.pid == my_pid));
+        let none = monitor.update_processes(true, "user:definitely_nonexistent_user_xyz_999");
+        assert!(none.is_empty());
     }
 }

@@ -8,12 +8,18 @@ pub struct MainLayout {
     pub footer_area: Rect,
 }
 
+#[cfg(test)]
 pub fn create_main_layout(area: Rect) -> MainLayout {
+    create_main_layout_mode(area, false)
+}
+
+pub fn create_main_layout_mode(area: Rect, compact: bool) -> MainLayout {
+    let (tab_h, sum_h) = if compact { (1, 1) } else { (3, 4) };
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(3),
-            Constraint::Length(4),
+            Constraint::Length(tab_h),
+            Constraint::Length(sum_h),
             Constraint::Min(0),
             Constraint::Length(1),
         ])

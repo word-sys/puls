@@ -1,10 +1,13 @@
 use crate::utils::LockExt;
 mod config;
 mod error_logger;
+mod filter;
 #[cfg(test)]
 mod hygiene_tests;
+mod keymap;
 mod language;
 mod monitors;
+mod palette;
 #[cfg(test)]
 mod perf_tests;
 mod snapshot;
@@ -103,6 +106,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     enable_mouse_capture(&mut stdout)?;
     enable_focus_events(&mut stdout)?;
     let mut terminal = Terminal::new(stdout)?;
+    terminal.set_no_color(config.no_color);
 
     let original_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |panic_info| {
@@ -126,6 +130,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         state.temp_unit_fahrenheit = config.temp_unit_fahrenheit;
         state.default_tab = config.default_tab;
         state.transparent_background = config.transparent_background;
+        state.compact_mode = config.compact_mode;
+        state.no_color = config.no_color;
+        state.custom_themes = crate::ui::colors::load_custom_themes();
+        let theme_total = crate::ui::colors::THEME_COUNT + state.custom_themes.len();
+        state.current_theme = config.theme % theme_total.max(1);
+        state.keymap.apply_overrides(&config.keybindings);
+        state.saved_filters = config.saved_filters.clone();
+        state.pinned_processes = config.pinned_processes.clone();
+        state.pinned_services = config.pinned_services.clone();
         state.refresh_rate_ms = config.refresh_rate_ms;
         state.terminal_focused = true;
 

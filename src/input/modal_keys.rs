@@ -1,5 +1,122 @@
 use super::*;
 
+pub(crate) fn handle_palette_modal_key(
+    state: &mut AppState,
+    key: crate::term::event::KeyEvent,
+) -> bool {
+    if !state.show_command_palette {
+        return false;
+    }
+    let translator = crate::language::Translator::new(state.language);
+    let items = crate::palette::filter_palette_items(
+        crate::palette::build_palette_items(state, &translator),
+        &state.palette_query,
+    );
+    let count = items.len();
+    match key.code {
+        KeyCode::Esc => {
+            state.show_command_palette = false;
+            state.palette_query.clear();
+            state.palette_selected_idx = 0;
+        }
+        KeyCode::Up => {
+            if count > 0 {
+                state.palette_selected_idx = if state.palette_selected_idx == 0 {
+                    count - 1
+                } else {
+                    state.palette_selected_idx - 1
+                };
+            }
+        }
+        KeyCode::Down => {
+            if count > 0 {
+                state.palette_selected_idx = (state.palette_selected_idx + 1) % count;
+            }
+        }
+        KeyCode::Char('k') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+            if count > 0 {
+                state.palette_selected_idx = if state.palette_selected_idx == 0 {
+                    count - 1
+                } else {
+                    state.palette_selected_idx - 1
+                };
+            }
+        }
+        KeyCode::Char('j') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+            if count > 0 {
+                state.palette_selected_idx = (state.palette_selected_idx + 1) % count;
+            }
+        }
+        KeyCode::Enter => {
+            let sel = state.palette_selected_idx.min(count.saturating_sub(1));
+            state.show_command_palette = false;
+            state.palette_query.clear();
+            state.palette_selected_idx = 0;
+            if let Some(item) = items.get(sel) {
+                crate::palette::execute_palette_action(state, item.action.clone());
+            }
+        }
+        KeyCode::Backspace => {
+            state.palette_query.pop();
+            state.palette_selected_idx = 0;
+        }
+        KeyCode::Char(c)
+            if !key.modifiers.contains(KeyModifiers::CONTROL)
+                && !key.modifiers.contains(KeyModifiers::ALT) =>
+        {
+            state.palette_query.push(c);
+            state.palette_selected_idx = 0;
+        }
+        _ => {}
+    }
+    true
+}
+
+pub(crate) fn handle_help_overlay_key(
+    state: &mut AppState,
+    key: crate::term::event::KeyEvent,
+) -> bool {
+    if !state.show_help_overlay {
+        return false;
+    }
+    let total_lines: usize = state
+        .keymap
+        .help_sections()
+        .iter()
+        .map(|(_, rows)| rows.len() + 2)
+        .sum();
+    let max_scroll = total_lines.saturating_sub(4);
+    match key.code {
+        KeyCode::Esc
+        | KeyCode::Char('q')
+        | KeyCode::Char('Q')
+        | KeyCode::Char('?')
+        | KeyCode::F(1) => {
+            state.show_help_overlay = false;
+        }
+        KeyCode::Down | KeyCode::Char('j') => {
+            state.help_scroll = (state.help_scroll + 1).min(max_scroll);
+        }
+        KeyCode::Up | KeyCode::Char('k') => {
+            state.help_scroll = state.help_scroll.saturating_sub(1);
+        }
+        KeyCode::PageDown => {
+            state.help_scroll = (state.help_scroll + 10).min(max_scroll);
+        }
+        KeyCode::PageUp => {
+            state.help_scroll = state.help_scroll.saturating_sub(10);
+        }
+        KeyCode::Home => {
+            state.help_scroll = 0;
+        }
+        KeyCode::End => {
+            state.help_scroll = max_scroll;
+        }
+        _ => {}
+    }
+    true
+}
+
 pub(crate) fn handle_settings_modal_key(
     state: &mut AppState,
     key: crate::term::event::KeyEvent,
@@ -14,7 +131,7 @@ pub(crate) fn handle_settings_modal_key(
                 state.settings_selected_idx = state.settings_selected_idx.saturating_sub(1);
             }
             KeyCode::Down | KeyCode::Char('j') => {
-                if state.settings_selected_idx < 5 {
+                if state.settings_selected_idx < 7 {
                     state.settings_selected_idx += 1;
                 }
             }
@@ -129,14 +246,30 @@ pub(crate) fn handle_signal_modal_key(
             }
             KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('n') | KeyCode::Char('N') => {
                 state.signal_modal = None;
+                state.batch_signal_pids.clear();
                 return true;
             }
             KeyCode::Enter | KeyCode::Char('y') | KeyCode::Char('Y') => {
                 let sig_num = crate::types::POSIX_SIGNALS[*sel_idx].num;
+                let batch = std::mem::take(&mut state.batch_signal_pids);
                 state.signal_modal = None;
 
-                if let Err(err) = crate::sys::ffi::send_signal(pid, sig_num) {
-                    state.service_status_modal = Some(("Signal Failed".to_string(), err));
+                if batch.is_empty() {
+                    if let Err(err) = crate::sys::ffi::send_signal(pid, sig_num) {
+                        state.service_status_modal = Some(("Signal Failed".to_string(), err));
+                    }
+                } else {
+                    let mut errs = Vec::new();
+                    for target_pid in batch {
+                        if let Err(err) = crate::sys::ffi::send_signal(target_pid, sig_num) {
+                            errs.push(format!("PID {}: {}", target_pid, err));
+                        }
+                    }
+                    state.selected_pids.clear();
+                    if !errs.is_empty() {
+                        state.service_status_modal =
+                            Some(("Batch Signal Errors".to_string(), errs.join("\n")));
+                    }
                 }
                 return true;
             }

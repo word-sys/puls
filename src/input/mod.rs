@@ -110,4 +110,274 @@ mod tests {
         press(&state, KeyCode::Left);
         assert_eq!(state.lock().unwrap().selected_gpu_idx, 2);
     }
+
+    fn press_mod(state: &Arc<Mutex<AppState>>, code: KeyCode, modifiers: KeyModifiers) -> bool {
+        let config = AppConfig::default();
+        let dc: SharedDataCollector = Arc::new(Mutex::new(crate::monitors::DataCollector::new(
+            config.clone(),
+        )));
+        handle_key_event(KeyEvent { code, modifiers }, state, &dc, &config).unwrap()
+    }
+
+    #[test]
+    fn command_palette_open_type_execute_and_escape() {
+        let state = Arc::new(Mutex::new(AppState::default()));
+        press(&state, KeyCode::Char(':'));
+        assert!(state.lock().unwrap().show_command_palette);
+        for c in "compact".chars() {
+            press(&state, KeyCode::Char(c));
+        }
+        press(&state, KeyCode::Enter);
+        {
+            let st = state.lock().unwrap();
+            assert!(!st.show_command_palette);
+            assert!(st.compact_mode);
+        }
+
+        press_mod(&state, KeyCode::Char('p'), KeyModifiers::CONTROL);
+        assert!(state.lock().unwrap().show_command_palette);
+        press(&state, KeyCode::Esc);
+        assert!(!state.lock().unwrap().show_command_palette);
+    }
+
+    #[test]
+    fn help_overlay_open_scroll_and_close() {
+        let state = Arc::new(Mutex::new(AppState::default()));
+        press(&state, KeyCode::Char('?'));
+        assert!(state.lock().unwrap().show_help_overlay);
+        press(&state, KeyCode::Down);
+        assert_eq!(state.lock().unwrap().help_scroll, 1);
+        press(&state, KeyCode::Up);
+        assert_eq!(state.lock().unwrap().help_scroll, 0);
+        press(&state, KeyCode::Esc);
+        assert!(!state.lock().unwrap().show_help_overlay);
+
+        press(&state, KeyCode::F(1));
+        assert!(state.lock().unwrap().show_help_overlay);
+        press(&state, KeyCode::F(1));
+        assert!(!state.lock().unwrap().show_help_overlay);
+    }
+
+    #[test]
+    fn multi_select_batch_signal_and_pins() {
+        let mut init = AppState {
+            active_tab: 1,
+            ..Default::default()
+        };
+        init.dynamic_data.processes = vec![
+            crate::types::ProcessInfo {
+                pid: "111".to_string(),
+                name: "alpha".to_string(),
+                cpu: 10.0,
+                mem: 1000,
+                disk_read: 0,
+                disk_write: 0,
+                user: "root".to_string(),
+                status: "Running".to_string(),
+                parent_pid: None,
+                tree_prefix: String::new(),
+                nice: 0,
+                cgroup_unit: None,
+            },
+            crate::types::ProcessInfo {
+                pid: "222".to_string(),
+                name: "beta".to_string(),
+                cpu: 5.0,
+                mem: 2000,
+                disk_read: 0,
+                disk_write: 0,
+                user: "root".to_string(),
+                status: "Running".to_string(),
+                parent_pid: None,
+                tree_prefix: String::new(),
+                nice: 0,
+                cgroup_unit: None,
+            },
+        ];
+        init.process_table_state.select(Some(0));
+        let state = Arc::new(Mutex::new(init));
+
+        press(&state, KeyCode::Char(' '));
+        {
+            let st = state.lock().unwrap();
+            assert!(st.selected_pids.contains(&crate::types::Pid::from(111u32)));
+            assert_eq!(st.process_table_state.selected(), Some(1));
+        }
+
+        press(&state, KeyCode::Char('k'));
+        {
+            let st = state.lock().unwrap();
+            assert_eq!(st.batch_signal_pids, vec![crate::types::Pid::from(111u32)]);
+            assert!(st.signal_modal.is_some());
+        }
+        press(&state, KeyCode::Esc);
+        assert!(state.lock().unwrap().batch_signal_pids.is_empty());
+
+        press(&state, KeyCode::Esc);
+        assert!(state.lock().unwrap().selected_pids.is_empty());
+
+        press(&state, KeyCode::Char('f'));
+        assert!(state
+            .lock()
+            .unwrap()
+            .pinned_processes
+            .contains(&"beta".to_string()));
+        press(&state, KeyCode::Char('f'));
+        assert!(!state
+            .lock()
+            .unwrap()
+            .pinned_processes
+            .contains(&"beta".to_string()));
+
+        {
+            let mut st = state.lock().unwrap();
+            st.active_tab = 8;
+            st.services_subtab = 0;
+            st.services = vec![crate::types::ServiceInfo {
+                name: "ssh.service".to_string(),
+                status: "active".to_string(),
+                enabled: true,
+                can_start: true,
+                can_stop: true,
+            }];
+            st.services_table_state.select(Some(0));
+        }
+        press(&state, KeyCode::Char('f'));
+        assert!(state
+            .lock()
+            .unwrap()
+            .pinned_services
+            .contains(&"ssh.service".to_string()));
+    }
+
+    #[test]
+    fn custom_keybinding_override_triggers_action() {
+        let mut init = AppState::default();
+        let mut ov = std::collections::HashMap::new();
+        ov.insert("command_palette".to_string(), "Ctrl+K".to_string());
+        init.keymap.apply_overrides(&ov);
+        let state = Arc::new(Mutex::new(init));
+        press_mod(&state, KeyCode::Char('k'), KeyModifiers::CONTROL);
+        assert!(state.lock().unwrap().show_command_palette);
+    }
+
+    #[test]
+    fn mouse_header_sort_row_select_double_click_and_modal_dismiss() {
+        let mut init = AppState {
+            active_tab: 1,
+            sort_by: ProcessSortBy::Cpu,
+            sort_ascending: false,
+            ..Default::default()
+        };
+        init.dynamic_data.processes = vec![
+            crate::types::ProcessInfo {
+                pid: "10".to_string(),
+                name: "first".to_string(),
+                cpu: 10.0,
+                mem: 100,
+                disk_read: 0,
+                disk_write: 0,
+                user: "root".to_string(),
+                status: "Running".to_string(),
+                parent_pid: None,
+                tree_prefix: String::new(),
+                nice: 0,
+                cgroup_unit: None,
+            },
+            crate::types::ProcessInfo {
+                pid: "20".to_string(),
+                name: "second".to_string(),
+                cpu: 5.0,
+                mem: 200,
+                disk_read: 0,
+                disk_write: 0,
+                user: "root".to_string(),
+                status: "Running".to_string(),
+                parent_pid: None,
+                tree_prefix: String::new(),
+                nice: 0,
+                cgroup_unit: None,
+            },
+        ];
+        init.process_table_state.select(Some(0));
+
+        let mut term = crate::term::Terminal::new(Vec::<u8>::new()).unwrap();
+        let tr = crate::language::Translator::new(crate::language::Language::English);
+        term.draw(|f| crate::ui::render_ui(f, &mut init, false, &tr))
+            .unwrap();
+
+        let proc_table = init
+            .ui_hit_map
+            .tables
+            .iter()
+            .find(|t| t.tab == 1 && t.table_id == 0)
+            .cloned()
+            .expect("process table hit area");
+
+        let config = AppConfig::default();
+        let state = Arc::new(Mutex::new(init));
+
+        let pid_col_x = proc_table.col_bounds[0].0;
+        handle_mouse_event(
+            MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: pid_col_x,
+                row: proc_table.header_row,
+            },
+            &state,
+            &config,
+        )
+        .unwrap();
+        assert_eq!(state.lock().unwrap().sort_by, ProcessSortBy::Pid);
+        assert!(state.lock().unwrap().sort_ascending);
+
+        let row2_y = proc_table.data_start_row + 1;
+        handle_mouse_event(
+            MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: pid_col_x,
+                row: row2_y,
+            },
+            &state,
+            &config,
+        )
+        .unwrap();
+        assert_eq!(
+            state.lock().unwrap().process_table_state.selected(),
+            Some(1)
+        );
+
+        handle_mouse_event(
+            MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: pid_col_x,
+                row: row2_y,
+            },
+            &state,
+            &config,
+        )
+        .unwrap();
+        assert_eq!(
+            state.lock().unwrap().selected_pid,
+            Some(crate::types::Pid::from(20u32))
+        );
+
+        {
+            let mut st = state.lock().unwrap();
+            st.show_help_overlay = true;
+            term.draw(|f| crate::ui::render_ui(f, &mut st, false, &tr))
+                .unwrap();
+        }
+        handle_mouse_event(
+            MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: 0,
+                row: 0,
+            },
+            &state,
+            &config,
+        )
+        .unwrap();
+        assert!(!state.lock().unwrap().show_help_overlay);
+    }
 }

@@ -105,11 +105,12 @@ pub(super) fn render_logs_tab(
     let header_level = translator.t("header.level");
     let header_message = translator.t("header.message");
 
+    let l_sort = state.log_sort;
     let headers = vec![
-        header_timestamp.as_str(),
-        header_level.as_str(),
-        "Service / Unit",
-        header_message.as_str(),
+        sort_header(&header_timestamp, l_sort.column == 0, l_sort.ascending),
+        sort_header(&header_level, l_sort.column == 1, l_sort.ascending),
+        sort_header("Service / Unit", l_sort.column == 2, l_sort.ascending),
+        sort_header(&header_message, l_sort.column == 3, l_sort.ascending),
     ];
 
     let rows = logs.iter().map(|l| {
@@ -143,36 +144,46 @@ pub(super) fn render_logs_tab(
         ])
     });
 
-    let table = Table::new(
-        rows,
-        [
-            Constraint::Length(19),
-            Constraint::Length(10),
-            Constraint::Length(22),
-            Constraint::Min(36),
-        ],
-    )
-    .header(
-        Row::new(headers).style(
+    let log_widths = [
+        Constraint::Length(19),
+        Constraint::Length(10),
+        Constraint::Length(22),
+        Constraint::Min(36),
+    ];
+    let table = Table::new(rows, log_widths)
+        .header(
+            Row::new(headers).style(
+                Style::default()
+                    .fg(theme.primary)
+                    .add_modifier(Modifier::BOLD),
+            ),
+        )
+        .highlight_style(
             Style::default()
-                .fg(theme.primary)
+                .bg(theme.border)
+                .fg(theme.highlight)
                 .add_modifier(Modifier::BOLD),
-        ),
-    )
-    .highlight_style(
-        Style::default()
-            .bg(theme.border)
-            .fg(theme.highlight)
-            .add_modifier(Modifier::BOLD),
-    )
-    .highlight_symbol(">> ")
-    .block(
-        Block::default()
-            .title(format!(" {} ({}) ", translator.t("title.logs"), logs.len()))
-            .borders(Borders::ALL)
-            .border_type(crate::term::widgets::BorderType::Rounded)
-            .border_style(Style::default().fg(theme.border)),
-    );
+        )
+        .highlight_symbol(">> ")
+        .block(
+            Block::default()
+                .title(format!(" {} ({}) ", translator.t("title.logs"), logs.len()))
+                .borders(Borders::ALL)
+                .border_type(crate::term::widgets::BorderType::Rounded)
+                .border_style(Style::default().fg(theme.border)),
+        );
 
+    let log_len = logs.len();
     f.render_stateful_widget(table, chunks[1], &mut state.logs_table_state);
+    record_table_hit(
+        &mut state.ui_hit_map,
+        9,
+        0,
+        chunks[1],
+        &log_widths,
+        3,
+        0,
+        state.logs_table_state.offset(),
+        log_len,
+    );
 }

@@ -2,6 +2,7 @@ use super::*;
 
 pub(super) fn render_affinity_modal(
     f: &mut Frame,
+    hit_map: &mut crate::types::UiHitMap,
     pid: crate::types::Pid,
     name: &str,
     mask: &[bool],
@@ -72,10 +73,22 @@ pub(super) fn render_affinity_modal(
             .border_style(Style::default().fg(theme.highlight)),
     );
     f.render_widget(p, popup);
+    hit_map.modal = Some(crate::types::ModalHitArea {
+        kind: crate::types::ModalHitKind::Affinity,
+        x: popup.x,
+        y: popup.y,
+        width: popup.width,
+        height: popup.height,
+        list_start_row: popup.y.saturating_add(3),
+        row_step: 1,
+        item_count: mask.len(),
+        scroll_offset: 0,
+    });
 }
 
 pub(super) fn render_ioprio_modal(
     f: &mut Frame,
+    hit_map: &mut crate::types::UiHitMap,
     pid: crate::types::Pid,
     name: &str,
     selected_idx: usize,
@@ -132,10 +145,22 @@ pub(super) fn render_ioprio_modal(
             .border_style(Style::default().fg(theme.highlight)),
     );
     f.render_widget(p, popup);
+    hit_map.modal = Some(crate::types::ModalHitArea {
+        kind: crate::types::ModalHitKind::Ioprio,
+        x: popup.x,
+        y: popup.y,
+        width: popup.width,
+        height: popup.height,
+        list_start_row: popup.y.saturating_add(3),
+        row_step: 1,
+        item_count: presets.len(),
+        scroll_offset: 0,
+    });
 }
 
 pub(super) fn render_service_status_modal(
     f: &mut Frame,
+    hit_map: &mut crate::types::UiHitMap,
     name: &str,
     status: &str,
     translator: &Translator,
@@ -163,6 +188,17 @@ pub(super) fn render_service_status_modal(
         .wrap(crate::term::widgets::Wrap { trim: false });
 
     f.render_widget(paragraph, popup_area);
+    hit_map.modal = Some(crate::types::ModalHitArea {
+        kind: crate::types::ModalHitKind::Viewer,
+        x: popup_area.x,
+        y: popup_area.y,
+        width: popup_area.width,
+        height: popup_area.height,
+        list_start_row: popup_area.y,
+        row_step: 1,
+        item_count: 0,
+        scroll_offset: 0,
+    });
 }
 
 pub(super) fn render_kill_confirmation(
@@ -201,6 +237,7 @@ pub(super) fn render_kill_confirmation(
 
 pub(super) fn render_signal_modal(
     f: &mut Frame,
+    hit_map: &mut crate::types::UiHitMap,
     pid: crate::types::Pid,
     name: &str,
     selected_idx: usize,
@@ -286,6 +323,17 @@ pub(super) fn render_signal_modal(
 
     let paragraph = Paragraph::new(lines).block(block);
     f.render_widget(paragraph, popup_area);
+    hit_map.modal = Some(crate::types::ModalHitArea {
+        kind: crate::types::ModalHitKind::Signal,
+        x: popup_area.x,
+        y: popup_area.y,
+        width: popup_area.width,
+        height: popup_area.height,
+        list_start_row: popup_area.y.saturating_add(4),
+        row_step: 1,
+        item_count: signals.len(),
+        scroll_offset: 0,
+    });
 }
 
 pub(super) fn render_service_action_confirmation(
@@ -395,8 +443,10 @@ pub(super) fn render_container_action_confirmation(
     f.render_widget(paragraph, popup_area);
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn render_container_logs_modal(
     f: &mut Frame,
+    hit_map: &mut crate::types::UiHitMap,
     name: &str,
     id: &str,
     logs: &[String],
@@ -450,17 +500,28 @@ pub(super) fn render_container_logs_modal(
         .wrap(crate::term::widgets::Wrap { trim: false });
 
     f.render_widget(paragraph, popup_area);
+    hit_map.modal = Some(crate::types::ModalHitArea {
+        kind: crate::types::ModalHitKind::Viewer,
+        x: popup_area.x,
+        y: popup_area.y,
+        width: popup_area.width,
+        height: popup_area.height,
+        list_start_row: popup_area.y,
+        row_step: 1,
+        item_count: total_lines,
+        scroll_offset: scroll,
+    });
 }
 
 pub(super) fn render_settings_modal(
     f: &mut Frame,
-    state: &AppState,
+    state: &mut AppState,
     translator: &Translator,
     theme: &crate::ui::colors::ColorScheme,
 ) {
     let area = f.size();
-    let width = 68.min(area.width.saturating_sub(4));
-    let height = 20.min(area.height.saturating_sub(2));
+    let width = 70.min(area.width.saturating_sub(4));
+    let height = 22.min(area.height.saturating_sub(2));
     let popup_area = Rect {
         x: (area.width.saturating_sub(width)) / 2,
         y: (area.height.saturating_sub(height)) / 2,
@@ -477,6 +538,8 @@ pub(super) fn render_settings_modal(
         translator.t("settings.default_tab"),
         translator.t("settings.process_hierarchy"),
         translator.t("settings.interface_language"),
+        translator.t("settings.transparent_bg"),
+        translator.t("settings.compact_mode"),
     ];
 
     let mut lines = Vec::new();
@@ -533,12 +596,16 @@ pub(super) fn render_settings_modal(
                 }
             }
             2 => {
-                let name = crate::ui::colors::ThemeManager::theme_name(state.current_theme);
+                let total = (crate::ui::colors::THEME_COUNT + state.custom_themes.len()).max(1);
+                let name = crate::ui::colors::ThemeManager::theme_name_with_custom(
+                    state.current_theme,
+                    &state.custom_themes,
+                );
                 format!(
                     "< {} > ({}/{})",
                     name,
-                    (state.current_theme % crate::ui::colors::THEME_COUNT) + 1,
-                    crate::ui::colors::THEME_COUNT
+                    (state.current_theme % total) + 1,
+                    total
                 )
             }
             3 => {
@@ -580,6 +647,20 @@ pub(super) fn render_settings_modal(
                     crate::language::Language::Russian => 7,
                 };
                 format!("< {} > ({}/7)", cur_name, cur_idx)
+            }
+            6 => {
+                if state.transparent_background {
+                    "< ON >  [ OFF ]".to_string()
+                } else {
+                    "[ ON ]  < OFF >".to_string()
+                }
+            }
+            7 => {
+                if state.compact_mode {
+                    "< ON >  [ OFF ]".to_string()
+                } else {
+                    "[ ON ]  < OFF >".to_string()
+                }
             }
             _ => String::new(),
         };
@@ -626,6 +707,217 @@ pub(super) fn render_settings_modal(
 
     let paragraph = Paragraph::new(lines).block(block);
     f.render_widget(paragraph, popup_area);
+    state.ui_hit_map.modal = Some(crate::types::ModalHitArea {
+        kind: crate::types::ModalHitKind::Settings,
+        x: popup_area.x,
+        y: popup_area.y,
+        width: popup_area.width,
+        height: popup_area.height,
+        list_start_row: popup_area.y.saturating_add(3),
+        row_step: 2,
+        item_count: 8,
+        scroll_offset: 0,
+    });
+}
+
+pub(super) fn render_command_palette_modal(
+    f: &mut Frame,
+    state: &mut AppState,
+    translator: &Translator,
+    theme: &crate::ui::colors::ColorScheme,
+) {
+    let area = f.size();
+    let width = 72u16.min(area.width.saturating_sub(4));
+    let height = 20u16.min(area.height.saturating_sub(2));
+    let popup_area = Rect {
+        x: (area.width.saturating_sub(width)) / 2,
+        y: (area.height.saturating_sub(height)) / 2,
+        width,
+        height,
+    };
+
+    f.render_widget(crate::term::widgets::Clear, popup_area);
+
+    let items = crate::palette::filter_palette_items(
+        crate::palette::build_palette_items(state, translator),
+        &state.palette_query,
+    );
+    let visible = height.saturating_sub(5).max(1) as usize;
+    let total = items.len();
+    let sel = if total == 0 {
+        0
+    } else {
+        state.palette_selected_idx.min(total - 1)
+    };
+    state.palette_selected_idx = sel;
+    let scroll_offset = if sel >= visible { sel + 1 - visible } else { 0 };
+
+    let mut lines = Vec::new();
+    lines.push(Line::from(vec![
+        Span::styled(
+            " > ",
+            Style::default()
+                .fg(theme.highlight)
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(
+            format!("{}█", state.palette_query),
+            Style::default().fg(theme.text).add_modifier(Modifier::BOLD),
+        ),
+    ]));
+    lines.push(Line::from(Span::styled(
+        "─".repeat(width.saturating_sub(2) as usize),
+        Style::default().fg(theme.border),
+    )));
+
+    if items.is_empty() {
+        lines.push(Line::from(Span::styled(
+            format!("  {}", translator.t("palette.empty")),
+            Style::default().fg(theme.text_secondary),
+        )));
+    } else {
+        for (rel, item) in items.iter().skip(scroll_offset).take(visible).enumerate() {
+            let idx = scroll_offset + rel;
+            let is_sel = idx == sel;
+            let style = if is_sel {
+                Style::default()
+                    .fg(theme.highlight)
+                    .bg(theme.border)
+                    .add_modifier(Modifier::BOLD)
+            } else {
+                Style::default().fg(theme.text)
+            };
+            let cat_style = if is_sel {
+                style
+            } else {
+                Style::default().fg(theme.primary)
+            };
+            let hint_style = if is_sel {
+                style
+            } else {
+                Style::default().fg(theme.text_secondary)
+            };
+            let max_label = width.saturating_sub(24) as usize;
+            lines.push(Line::from(vec![
+                Span::styled(if is_sel { " >> " } else { "    " }, style),
+                Span::styled(format!("[{:<7}] ", item.category), cat_style),
+                Span::styled(
+                    format!(
+                        "{:<w$} ",
+                        truncate_string(&item.label, max_label),
+                        w = max_label
+                    ),
+                    style,
+                ),
+                Span::styled(item.hint.clone(), hint_style),
+            ]));
+        }
+    }
+
+    lines.push(Line::from(Span::styled(
+        format!(" {}", translator.t("palette.hint")),
+        Style::default().fg(theme.text_secondary),
+    )));
+
+    let block = Block::default()
+        .title(format!(" {} ", translator.t("palette.title")))
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(
+            Style::default()
+                .fg(theme.highlight)
+                .add_modifier(Modifier::BOLD),
+        );
+    f.render_widget(Paragraph::new(lines).block(block), popup_area);
+
+    state.ui_hit_map.modal = Some(crate::types::ModalHitArea {
+        kind: crate::types::ModalHitKind::Palette,
+        x: popup_area.x,
+        y: popup_area.y,
+        width: popup_area.width,
+        height: popup_area.height,
+        list_start_row: popup_area.y.saturating_add(3),
+        row_step: 1,
+        item_count: total,
+        scroll_offset,
+    });
+}
+
+pub(super) fn render_help_overlay_modal(
+    f: &mut Frame,
+    state: &mut AppState,
+    translator: &Translator,
+    theme: &crate::ui::colors::ColorScheme,
+) {
+    let area = f.size();
+    let width = 78u16.min(area.width.saturating_sub(4));
+    let height = 28u16.min(area.height.saturating_sub(2));
+    let popup_area = Rect {
+        x: (area.width.saturating_sub(width)) / 2,
+        y: (area.height.saturating_sub(height)) / 2,
+        width,
+        height,
+    };
+
+    f.render_widget(crate::term::widgets::Clear, popup_area);
+
+    let mut all_lines = Vec::new();
+    for (section, entries) in state.keymap.help_sections() {
+        all_lines.push(Line::from(Span::styled(
+            format!(" ══ {} ══", section),
+            Style::default()
+                .fg(theme.primary)
+                .add_modifier(Modifier::BOLD),
+        )));
+        for (key_label, desc) in entries {
+            all_lines.push(Line::from(vec![
+                Span::styled(
+                    format!("   {:<22}", key_label),
+                    Style::default()
+                        .fg(theme.highlight)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(desc, Style::default().fg(theme.text)),
+            ]));
+        }
+        all_lines.push(Line::raw(""));
+    }
+
+    let visible = height.saturating_sub(3).max(1) as usize;
+    let max_scroll = all_lines.len().saturating_sub(visible);
+    let scroll = state.help_scroll.min(max_scroll);
+    state.help_scroll = scroll;
+    let shown: Vec<Line<'_>> = all_lines.into_iter().skip(scroll).take(visible).collect();
+
+    let block = Block::default()
+        .title(format!(" {} ", translator.t("help_overlay.title")))
+        .title(
+            crate::term::widgets::block::Title::from(format!(
+                " {} ",
+                translator.t("help_overlay.hint")
+            ))
+            .alignment(Alignment::Right),
+        )
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(
+            Style::default()
+                .fg(theme.primary)
+                .add_modifier(Modifier::BOLD),
+        );
+    f.render_widget(Paragraph::new(shown).block(block), popup_area);
+
+    state.ui_hit_map.modal = Some(crate::types::ModalHitArea {
+        kind: crate::types::ModalHitKind::Help,
+        x: popup_area.x,
+        y: popup_area.y,
+        width: popup_area.width,
+        height: popup_area.height,
+        list_start_row: popup_area.y.saturating_add(1),
+        row_step: 1,
+        item_count: 0,
+        scroll_offset: scroll,
+    });
 }
 
 pub(super) fn render_config_confirmation_modal(
@@ -733,6 +1025,7 @@ pub(super) fn render_config_confirmation_modal(
 
 pub(super) fn render_log_details_modal(
     f: &mut Frame,
+    hit_map: &mut crate::types::UiHitMap,
     log: &crate::types::LogEntry,
     translator: &Translator,
     theme: &crate::ui::colors::ColorScheme,
@@ -831,6 +1124,17 @@ pub(super) fn render_log_details_modal(
         .wrap(crate::term::widgets::Wrap { trim: false });
 
     f.render_widget(paragraph, popup_area);
+    hit_map.modal = Some(crate::types::ModalHitArea {
+        kind: crate::types::ModalHitKind::Viewer,
+        x: popup_area.x,
+        y: popup_area.y,
+        width: popup_area.width,
+        height: popup_area.height,
+        list_start_row: popup_area.y,
+        row_step: 1,
+        item_count: 0,
+        scroll_offset: 0,
+    });
 }
 
 pub(super) fn render_grub_update_modal(

@@ -40,19 +40,30 @@ pub(super) fn render_containers_tab(
 
     let containers = &state.dynamic_data.containers;
 
-    let headers: Vec<Cell> = vec![
-        Cell::from(translator.t("containers.id")),
-        Cell::from(translator.t("header.name")),
-        Cell::from(translator.t("containers.image")),
-        Cell::from(translator.t("header.status")),
-        Cell::from(translator.t("header.cpu")),
-        Cell::from(translator.t("header.memory")),
-        Cell::from(translator.t("containers.net_down")),
-        Cell::from(translator.t("containers.net_up")),
-        Cell::from(translator.t("containers.disk_r")),
-        Cell::from(translator.t("containers.disk_w")),
-        Cell::from(translator.t("containers.ports")),
-    ];
+    let ct_sort = state.container_sort;
+    let headers: Vec<Cell> = [
+        translator.t("containers.id"),
+        translator.t("header.name"),
+        translator.t("containers.image"),
+        translator.t("header.status"),
+        translator.t("header.cpu"),
+        translator.t("header.memory"),
+        translator.t("containers.net_down"),
+        translator.t("containers.net_up"),
+        translator.t("containers.disk_r"),
+        translator.t("containers.disk_w"),
+        translator.t("containers.ports"),
+    ]
+    .iter()
+    .enumerate()
+    .map(|(i, label)| {
+        Cell::from(sort_header(
+            label,
+            ct_sort.column as usize == i,
+            ct_sort.ascending,
+        ))
+    })
+    .collect();
 
     let rows = containers.iter().map(|c| {
         let status_color = if c.status.to_lowercase().contains("up") {
@@ -86,50 +97,60 @@ pub(super) fn render_containers_tab(
         ])
     });
 
-    let table = Table::new(
-        rows,
-        [
-            Constraint::Length(12),
-            Constraint::Min(15),
-            Constraint::Length(25),
-            Constraint::Length(12),
-            Constraint::Length(8),
-            Constraint::Length(10),
-            Constraint::Length(10),
-            Constraint::Length(10),
-            Constraint::Length(10),
-            Constraint::Length(10),
-            Constraint::Min(15),
-        ],
-    )
-    .header(
-        Row::new(headers).style(
+    let ct_widths = [
+        Constraint::Length(12),
+        Constraint::Min(15),
+        Constraint::Length(25),
+        Constraint::Length(12),
+        Constraint::Length(8),
+        Constraint::Length(10),
+        Constraint::Length(10),
+        Constraint::Length(10),
+        Constraint::Length(10),
+        Constraint::Length(10),
+        Constraint::Min(15),
+    ];
+    let table = Table::new(rows, ct_widths)
+        .header(
+            Row::new(headers).style(
+                Style::default()
+                    .fg(theme.primary)
+                    .add_modifier(Modifier::BOLD),
+            ),
+        )
+        .highlight_style(
             Style::default()
-                .fg(theme.primary)
+                .bg(theme.border)
+                .fg(theme.highlight)
                 .add_modifier(Modifier::BOLD),
-        ),
-    )
-    .highlight_style(
-        Style::default()
-            .bg(theme.border)
-            .fg(theme.highlight)
-            .add_modifier(Modifier::BOLD),
-    )
-    .highlight_symbol(">> ")
-    .block(
-        Block::default()
-            .title(format!(" {} ", {
-                let title_fmt = translator.t("containers.title_with_controls");
-                if title_fmt.contains("{}") {
-                    title_fmt.replacen("{}", &containers.len().to_string(), 1)
-                } else {
-                    format!("{} ({})", title_fmt, containers.len())
-                }
-            }))
-            .borders(Borders::ALL)
-            .border_type(BorderType::Rounded)
-            .border_style(Style::default().fg(theme.border)),
-    );
+        )
+        .highlight_symbol(">> ")
+        .block(
+            Block::default()
+                .title(format!(" {} ", {
+                    let title_fmt = translator.t("containers.title_with_controls");
+                    if title_fmt.contains("{}") {
+                        title_fmt.replacen("{}", &containers.len().to_string(), 1)
+                    } else {
+                        format!("{} ({})", title_fmt, containers.len())
+                    }
+                }))
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(Style::default().fg(theme.border)),
+        );
 
+    let ct_len = containers.len();
     f.render_stateful_widget(table, area, &mut state.container_table_state);
+    record_table_hit(
+        &mut state.ui_hit_map,
+        11,
+        0,
+        area,
+        &ct_widths,
+        3,
+        0,
+        state.container_table_state.offset(),
+        ct_len,
+    );
 }

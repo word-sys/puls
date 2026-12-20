@@ -96,10 +96,11 @@ pub(super) fn render_config_tab(
     let header_value = translator.t("config.header_value");
     let header_desc = translator.t("config.header_desc");
 
+    let c_sort = state.config_sort;
     let headers = vec![
-        header_key.as_str(),
-        header_value.as_str(),
-        header_desc.as_str(),
+        sort_header(&header_key, c_sort.column == 0, c_sort.ascending),
+        sort_header(&header_value, c_sort.column == 1, c_sort.ascending),
+        sort_header(&header_desc, c_sort.column == 2, c_sort.ascending),
     ];
 
     let rows: Vec<Row> = configs
@@ -145,47 +146,59 @@ pub(super) fn render_config_tab(
         })
         .collect();
 
-    let table = Table::new(
-        rows,
-        [
-            Constraint::Percentage(32),
-            Constraint::Percentage(34),
-            Constraint::Percentage(34),
-        ],
-    )
-    .header(
-        Row::new(headers).style(
+    let cfg_widths = [
+        Constraint::Percentage(32),
+        Constraint::Percentage(34),
+        Constraint::Percentage(34),
+    ];
+    let table = Table::new(rows, cfg_widths)
+        .header(
+            Row::new(headers).style(
+                Style::default()
+                    .fg(theme.primary)
+                    .add_modifier(Modifier::BOLD),
+            ),
+        )
+        .highlight_style(
             Style::default()
-                .fg(theme.primary)
+                .bg(theme.border)
+                .fg(theme.highlight)
                 .add_modifier(Modifier::BOLD),
-        ),
-    )
-    .highlight_style(
-        Style::default()
-            .bg(theme.border)
-            .fg(theme.highlight)
-            .add_modifier(Modifier::BOLD),
-    )
-    .highlight_symbol(">> ")
-    .block(
-        Block::default()
-            .title(if state.has_sudo {
-                format!(" {} ", section_title)
-            } else {
-                format!(" {} {} ", section_title, translator.t("modal.read_only"))
-            })
-            .borders(Borders::ALL)
-            .border_type(crate::term::widgets::BorderType::Rounded)
-            .border_style(if state.has_sudo {
-                Style::default().fg(theme.border)
-            } else {
-                Style::default().fg(theme.text_secondary)
-            }),
-    );
+        )
+        .highlight_symbol(">> ")
+        .block(
+            Block::default()
+                .title(if state.has_sudo {
+                    format!(" {} ", section_title)
+                } else {
+                    format!(" {} {} ", section_title, translator.t("modal.read_only"))
+                })
+                .borders(Borders::ALL)
+                .border_type(crate::term::widgets::BorderType::Rounded)
+                .border_style(if state.has_sudo {
+                    Style::default().fg(theme.border)
+                } else {
+                    Style::default().fg(theme.text_secondary)
+                }),
+        );
 
-    if state.config_subtab == 1 {
+    let cfg_len = configs.len();
+    let cfg_offset = if state.config_subtab == 1 {
         f.render_stateful_widget(table, chunks[1], &mut state.sysctl_table_state);
+        state.sysctl_table_state.offset()
     } else {
         f.render_stateful_widget(table, chunks[1], &mut state.config_table_state);
-    }
+        state.config_table_state.offset()
+    };
+    record_table_hit(
+        &mut state.ui_hit_map,
+        10,
+        0,
+        chunks[1],
+        &cfg_widths,
+        3,
+        0,
+        cfg_offset,
+        cfg_len,
+    );
 }

@@ -554,5 +554,23 @@ pub(super) fn dict() -> HashMap<&'static str, &'static str> {
     map.insert("sig.stop", "Приостановить выполнение (заморозить процесс)");
     map.insert("sig.cont", "Возобновить выполнение");
     map.insert("sig.int", "Прерывание с терминала (Ctrl+C)");
+    map.insert("palette.title", "Палитра команд");
+    map.insert(
+        "palette.hint",
+        "↑↓: Выбор | Enter: Выполнить | Esc: Закрыть",
+    );
+    map.insert("palette.empty", "Совпадений не найдено");
+    map.insert("help_overlay.title", "Клавиши и справка");
+    map.insert(
+        "help_overlay.hint",
+        "↑↓/PgUp/PgDn: Прокрутка | ?/Esc: Закрыть",
+    );
+    map.insert("settings.transparent_bg", "Прозрачный фон");
+    map.insert("settings.compact_mode", "Компактный режим");
+    map.insert("dashboard.pinned", "Закреплённые");
+    map.insert("proc_detail.history_cpu", "История CPU");
+    map.insert("proc_detail.history_rss", "История RSS");
+    map.insert("proc_detail.history_io", "История I/O");
+    map.insert("ui.too_small", "Терминал слишком мал: {}x{} (мин 40x12)");
     map
 }

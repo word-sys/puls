@@ -560,5 +560,17 @@ pub(super) fn dict() -> HashMap<&'static str, &'static str> {
     map.insert("sig.stop", "Yürütmeyi duraklat (işlemi dondur)");
     map.insert("sig.cont", "Duraklatılan yürütmeyi sürdür");
     map.insert("sig.int", "Terminal kesmesi (Ctrl+C)");
+    map.insert("palette.title", "Komut Paleti");
+    map.insert("palette.hint", "↑↓: Seç | Enter: Çalıştır | Esc: Kapat");
+    map.insert("palette.empty", "Eşleşen komut yok");
+    map.insert("help_overlay.title", "Tuş Atamaları ve Yardım");
+    map.insert("help_overlay.hint", "↑↓/PgUp/PgDn: Kaydır | ?/Esc: Kapat");
+    map.insert("settings.transparent_bg", "Saydam Arka Plan");
+    map.insert("settings.compact_mode", "Kompakt Görünüm Modu");
+    map.insert("dashboard.pinned", "Sabitlenenler");
+    map.insert("proc_detail.history_cpu", "CPU Geçmişi");
+    map.insert("proc_detail.history_rss", "RSS Geçmişi");
+    map.insert("proc_detail.history_io", "G/Ç Geçmişi");
+    map.insert("ui.too_small", "Terminal çok küçük: {}x{} (min 40x12)");
     map
 }

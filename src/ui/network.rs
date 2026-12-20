@@ -2,7 +2,7 @@ use super::*;
 
 pub(super) fn render_network_tab(
     f: &mut Frame,
-    state: &AppState,
+    state: &mut AppState,
     area: Rect,
     is_safe_mode: bool,
     translator: &Translator,
@@ -42,19 +42,56 @@ pub(super) fn render_network_tab(
             .split(area)
     };
 
-    let headers: Vec<Cell> = vec![
-        Cell::from(translator.t("network.iface")),
-        Cell::from(translator.t("network.status")),
-        Cell::from("Link / Wi-Fi"),
-        Cell::from("MTU"),
-        Cell::from(translator.t("network.down_rate")),
-        Cell::from(translator.t("network.up_rate")),
-        Cell::from(translator.t("network.total_down")),
-        Cell::from(translator.t("network.total_up")),
-        Cell::from(translator.t("network.packets")),
-    ];
+    let n_sort = state.net_sort;
+    let headers: Vec<Cell> = [
+        translator.t("network.iface"),
+        translator.t("network.status"),
+        "Link / Wi-Fi".to_string(),
+        "MTU".to_string(),
+        translator.t("network.down_rate"),
+        translator.t("network.up_rate"),
+        translator.t("network.total_down"),
+        translator.t("network.total_up"),
+        translator.t("network.packets"),
+    ]
+    .iter()
+    .enumerate()
+    .map(|(i, label)| {
+        Cell::from(sort_header(
+            label,
+            n_sort.column as usize == i,
+            n_sort.ascending,
+        ))
+    })
+    .collect();
 
-    let rows = networks.iter().map(|net| {
+    let mut sorted_nets: Vec<&crate::types::DetailedNetInfo> = networks.iter().collect();
+    sorted_nets.sort_by(|a, b| {
+        let cmp = match n_sort.column {
+            1 => a.is_up.cmp(&b.is_up),
+            2 => a
+                .link_speed_mbps
+                .unwrap_or(0)
+                .cmp(&b.link_speed_mbps.unwrap_or(0)),
+            3 => a.mtu.unwrap_or(0).cmp(&b.mtu.unwrap_or(0)),
+            4 => a.down_rate.cmp(&b.down_rate),
+            5 => a.up_rate.cmp(&b.up_rate),
+            6 => a.total_down.cmp(&b.total_down),
+            7 => a.total_up.cmp(&b.total_up),
+            8 => a
+                .packets_rx
+                .saturating_add(a.packets_tx)
+                .cmp(&b.packets_rx.saturating_add(b.packets_tx)),
+            _ => a.name.cmp(&b.name),
+        };
+        if n_sort.ascending {
+            cmp
+        } else {
+            cmp.reverse()
+        }
+    });
+
+    let rows = sorted_nets.iter().map(|net| {
         let link_str = if let Some(dbm) = net.wifi_signal_dbm {
             if let Some(q) = net.wifi_quality {
                 format!("{}dBm (Q:{})", dbm, q)
@@ -117,36 +154,46 @@ pub(super) fn render_network_tab(
         ])
     });
 
-    let iface_table = Table::new(
-        rows,
-        [
-            Constraint::Min(10),
-            Constraint::Length(6),
-            Constraint::Length(16),
-            Constraint::Length(7),
-            Constraint::Length(11),
-            Constraint::Length(11),
-            Constraint::Length(11),
-            Constraint::Length(11),
-            Constraint::Length(15),
-        ],
-    )
-    .header(
-        Row::new(headers).style(
-            Style::default()
-                .fg(theme.primary)
-                .add_modifier(Modifier::BOLD),
-        ),
-    )
-    .block(
-        Block::default()
-            .title(format!(" {} ", translator.t("title.network_interfaces")))
-            .borders(Borders::ALL)
-            .border_type(crate::term::widgets::BorderType::Rounded)
-            .border_style(Style::default().fg(theme.border)),
-    );
+    let iface_widths = [
+        Constraint::Min(10),
+        Constraint::Length(6),
+        Constraint::Length(16),
+        Constraint::Length(7),
+        Constraint::Length(11),
+        Constraint::Length(11),
+        Constraint::Length(11),
+        Constraint::Length(11),
+        Constraint::Length(15),
+    ];
+    let iface_table = Table::new(rows, iface_widths)
+        .header(
+            Row::new(headers).style(
+                Style::default()
+                    .fg(theme.primary)
+                    .add_modifier(Modifier::BOLD),
+            ),
+        )
+        .block(
+            Block::default()
+                .title(format!(" {} ", translator.t("title.network_interfaces")))
+                .borders(Borders::ALL)
+                .border_type(crate::term::widgets::BorderType::Rounded)
+                .border_style(Style::default().fg(theme.border)),
+        );
 
+    let net_len = sorted_nets.len();
     f.render_widget(iface_table, chunks[0]);
+    record_table_hit(
+        &mut state.ui_hit_map,
+        5,
+        0,
+        chunks[0],
+        &iface_widths,
+        0,
+        0,
+        0,
+        net_len,
+    );
 
     let socket_area = if show_filter_bar {
         let prompt = if state.editing_filter {
@@ -179,20 +226,61 @@ pub(super) fn render_network_tab(
         chunks[1]
     };
 
-    let filtered_sockets = crate::monitors::network_sockets::filter_sockets(
+    let mut filtered_sockets = crate::monitors::network_sockets::filter_sockets(
         &state.dynamic_data.sockets,
         &state.socket_filter,
     );
-    let socket_headers: Vec<Cell> = vec![
-        Cell::from(translator.t("network.proto")),
-        Cell::from(translator.t("network.local_addr")),
-        Cell::from(translator.t("network.remote_addr")),
-        Cell::from(translator.t("network.state")),
-        Cell::from("TxQ/RxQ"),
-        Cell::from("Retr"),
-        Cell::from(translator.t("network.pid_prog")),
-        Cell::from(translator.t("network.inode")),
-    ];
+    let s_sort = state.socket_sort;
+    filtered_sockets.sort_by(|a, b| {
+        let cmp = match s_sort.column {
+            1 => a
+                .local_addr
+                .cmp(&b.local_addr)
+                .then_with(|| a.local_port.cmp(&b.local_port)),
+            2 => a
+                .remote_addr
+                .cmp(&b.remote_addr)
+                .then_with(|| a.remote_port.cmp(&b.remote_port)),
+            3 => a.state.cmp(&b.state),
+            4 => a
+                .tx_queue
+                .saturating_add(a.rx_queue)
+                .cmp(&b.tx_queue.saturating_add(b.rx_queue)),
+            5 => a.retransmits.cmp(&b.retransmits),
+            6 => a
+                .process_name
+                .as_deref()
+                .unwrap_or("")
+                .cmp(b.process_name.as_deref().unwrap_or("")),
+            7 => a.inode.cmp(&b.inode),
+            _ => a.protocol.as_str().cmp(b.protocol.as_str()),
+        };
+        if s_sort.ascending {
+            cmp
+        } else {
+            cmp.reverse()
+        }
+    });
+    let socket_headers: Vec<Cell> = [
+        translator.t("network.proto"),
+        translator.t("network.local_addr"),
+        translator.t("network.remote_addr"),
+        translator.t("network.state"),
+        "TxQ/RxQ".to_string(),
+        "Retr".to_string(),
+        translator.t("network.pid_prog"),
+        translator.t("network.inode"),
+    ]
+    .iter()
+    .enumerate()
+    .map(|(i, label)| {
+        Cell::from(sort_header(
+            label,
+            s_sort.column as usize == i,
+            s_sort.ascending,
+        ))
+    })
+    .collect();
 
     let total_sockets = filtered_sockets.len();
     let socket_block = Block::default()
@@ -324,34 +412,43 @@ pub(super) fn render_network_tab(
             .style(row_style)
         });
 
-    let socket_table = Table::new(
-        socket_rows,
-        [
-            Constraint::Length(6),
-            Constraint::Min(20),
-            Constraint::Min(20),
-            Constraint::Length(12),
-            Constraint::Length(11),
-            Constraint::Length(6),
-            Constraint::Length(22),
-            Constraint::Length(9),
-        ],
-    )
-    .header(
-        Row::new(socket_headers).style(
-            Style::default()
-                .fg(theme.primary)
-                .add_modifier(Modifier::BOLD),
-        ),
-    )
-    .block(
-        socket_block.title(range_title).title(
-            crate::term::widgets::block::Title::from(
-                " [/: Filter | Enter: Inspect PID | Up/Down: Select] ",
-            )
-            .alignment(Alignment::Right),
-        ),
-    );
+    let socket_widths = [
+        Constraint::Length(6),
+        Constraint::Min(20),
+        Constraint::Min(20),
+        Constraint::Length(12),
+        Constraint::Length(11),
+        Constraint::Length(6),
+        Constraint::Length(22),
+        Constraint::Length(9),
+    ];
+    let socket_table = Table::new(socket_rows, socket_widths)
+        .header(
+            Row::new(socket_headers).style(
+                Style::default()
+                    .fg(theme.primary)
+                    .add_modifier(Modifier::BOLD),
+            ),
+        )
+        .block(
+            socket_block.title(range_title).title(
+                crate::term::widgets::block::Title::from(
+                    " [/: Filter | Enter: Inspect PID | Up/Down: Select] ",
+                )
+                .alignment(Alignment::Right),
+            ),
+        );
 
     f.render_widget(socket_table, socket_area);
+    record_table_hit(
+        &mut state.ui_hit_map,
+        5,
+        1,
+        socket_area,
+        &socket_widths,
+        0,
+        0,
+        scroll_start,
+        total_sockets,
+    );
 }

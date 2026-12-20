@@ -54,7 +54,8 @@ PULS v0.10.1 è basato interamente sulla libreria standard Rust e sulle interfac
 *   **Processi e Container**: Albero gerarchico (`t`), colonna `Unit / Cgroup`, segnali POSIX (`k`/`F9`), renice (`[`/`]`), affinità CPU (`a`), priorità I/O (`i`), ispettore PSS/FD/Thread (`Enter`), controllo Docker/Podman (`s`/`x`/`r`/`p`/`l`).
 *   **Servizi Systemd e Log**: Passaggio sistema/`--user` (`u`), visualizzatore unit file (`v`), timer e `Boot Blame` (`Sinistra`/`Destra`), log strutturati JSON a 4 colonne (`EMERG..DEBUG`).
 *   **Snapshot e Flight Recorder**: Esportazione JSON/Markdown headless (`--snapshot [PERCORSO]` o tasto `E`), registrazione JSONL (`--record`) e riproduzione offline (`--replay` con `<`/`>`).
-*   **7 Lingue e 6 Temi**: Impostazioni persistenti (`F2`/`Shift+S` -> `~/.config/puls/config.ini`) e supporto completo del mouse.
+*   **7 Lingue, Temi Personalizzati e `NO_COLOR`**: Impostazioni persistenti (`F2`/`Shift+S` -> `~/.config/puls/config.ini` con `[puls]`, `[keybindings]`, `[filters]`, `[pins]`), 6 temi integrati (`t`) + temi `~/.config/puls/themes/*.toml`, `--no-color` / `NO_COLOR` e modalità compatta (`--compact` / `C`, automatica sotto `80×24`, avviso sotto `40×12`).
+*   **Palette Comandi, Aiuto e Usabilità**: Palette comandi fuzzy (`:` / `Ctrl+P`), guida scorciatoie live (`?` / `F1`), scorciatoie personalizzabili, ordinamento con clic sulle intestazioni, supporto mouse in tabelle e modali (selezione, doppio clic per aprire, clic esterno per chiudere), selezione multipla (`Space`) per segnali/renice in blocco, ricerca strutturata/regex (`user:`, `port:`, `file:`, `re:`/`/.../`) con filtri salvati (`Ctrl+F` / `'`), sparkline CPU/RSS/I/O nell'ispettore e elementi fissati nella dashboard (`f`).
 
 ---
 
@@ -64,6 +65,11 @@ PULS v0.10.1 è basato interamente sulla libreria standard Rust e sulle interfac
 | :--- | :--- |
 | `q` / `Esc` | Esci da PULS (o chiudi la finestra modale) |
 | `Tab` / `1`..`9`, `0`, `-`, `=`, `+` | Cambia scheda (`1`: Dashboard, `2`: Processi, `3`: CPU, `4`: Memoria, `5`: Dischi, `6`: Rete, `7`: GPU, `8`: Sistema, `9`: Servizi, `0`: Log, `-`: Config, `=`: Container, `+`: Sensori) |
+| `:` / `Ctrl+P` | Apri palette comandi |
+| `?` / `F1` | Apri guida e scorciatoie live |
+| `C` | Attiva/disattiva modalità compatta |
+| `Space` / `f` | Selezione multipla / Fissa processo o servizio in dashboard |
+| `Ctrl+F` / `'` | Salva filtro / Scorri filtri salvati |
 | `F2` / `Shift+S` / `s` | Apri / chiudi Impostazioni |
 | `E` | Esporta snapshot JSON istantaneo (`puls_snapshot_<data>.json`) |
 | `<` / `>` | Naviga nella timeline `--replay` (o cambia avvio nei Log) |

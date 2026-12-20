@@ -119,6 +119,10 @@ pub(crate) fn handle_overlay_keys(
                 state.process_detail_scroll = 0;
                 return Some(false);
             }
+            if state.active_tab == 1 && !state.selected_pids.is_empty() {
+                state.selected_pids.clear();
+                return Some(false);
+            }
             if state.active_tab == 1 && !state.filter_text.is_empty() {
                 state.filter_text.clear();
                 state.process_table_state.select(Some(0));

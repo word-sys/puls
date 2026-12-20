@@ -2,7 +2,7 @@ use super::*;
 
 pub(super) fn render_disks_tab(
     f: &mut Frame,
-    state: &AppState,
+    state: &mut AppState,
     area: Rect,
     translator: &Translator,
     theme: &crate::ui::colors::ColorScheme,
@@ -208,29 +208,98 @@ pub(super) fn render_disks_tab(
         area
     };
 
-    let headers: Vec<Cell> = vec![
-        Cell::from(translator.t("disks.mount")),
-        Cell::from(translator.t("disks.device")),
-        Cell::from(translator.t("disks.fs")),
-        Cell::from(translator.t("disks.total")),
-        Cell::from(translator.t("disks.used")),
-        Cell::from(translator.t("disks.free")),
-        Cell::from(translator.t("disks.use_pct")),
-        Cell::from(translator.t("disks.inodes")),
-        Cell::from(translator.t("disks.ino_pct")),
-        Cell::from(translator.t("disks.read_rate")),
-        Cell::from(translator.t("disks.write_rate")),
-        Cell::from("Await"),
-        Cell::from("Busy%"),
-        Cell::from("Sched"),
-        Cell::from(translator.t("disks.temp")),
-        Cell::from(translator.t("disks.health")),
-        Cell::from(translator.t("disks.cycles")),
-        Cell::from(translator.t("disks.type")),
-        Cell::from(translator.t("disks.mount_options")),
-    ];
+    let d_sort = state.disk_sort;
+    let headers: Vec<Cell> = [
+        translator.t("disks.mount"),
+        translator.t("disks.device"),
+        translator.t("disks.fs"),
+        translator.t("disks.total"),
+        translator.t("disks.used"),
+        translator.t("disks.free"),
+        translator.t("disks.use_pct"),
+        translator.t("disks.inodes"),
+        translator.t("disks.ino_pct"),
+        translator.t("disks.read_rate"),
+        translator.t("disks.write_rate"),
+        "Await".to_string(),
+        "Busy%".to_string(),
+        "Sched".to_string(),
+        translator.t("disks.temp"),
+        translator.t("disks.health"),
+        translator.t("disks.cycles"),
+        translator.t("disks.type"),
+        translator.t("disks.mount_options"),
+    ]
+    .iter()
+    .enumerate()
+    .map(|(i, label)| {
+        Cell::from(sort_header(
+            label,
+            d_sort.column as usize == i,
+            d_sort.ascending,
+        ))
+    })
+    .collect();
 
-    let rows = disks.iter().map(|disk| {
+    let mut sorted_disks: Vec<&crate::types::DetailedDiskInfo> = disks.iter().collect();
+    sorted_disks.sort_by(|a, b| {
+        let cmp = match d_sort.column {
+            1 => a.device.cmp(&b.device),
+            2 => a.fs.cmp(&b.fs),
+            3 => a.total.cmp(&b.total),
+            4 => a.used.cmp(&b.used),
+            5 => a.free.cmp(&b.free),
+            6 => {
+                let ap = if a.total > 0 {
+                    a.used as f64 / a.total as f64
+                } else {
+                    0.0
+                };
+                let bp = if b.total > 0 {
+                    b.used as f64 / b.total as f64
+                } else {
+                    0.0
+                };
+                ap.partial_cmp(&bp).unwrap_or(std::cmp::Ordering::Equal)
+            }
+            7 => a.inodes_used.unwrap_or(0).cmp(&b.inodes_used.unwrap_or(0)),
+            8 => a
+                .inodes_total
+                .unwrap_or(0)
+                .cmp(&b.inodes_total.unwrap_or(0)),
+            9 => a.read_rate.cmp(&b.read_rate),
+            10 => a.write_rate.cmp(&b.write_rate),
+            11 => a
+                .await_ms
+                .partial_cmp(&b.await_ms)
+                .unwrap_or(std::cmp::Ordering::Equal),
+            12 => a
+                .busy_pct
+                .partial_cmp(&b.busy_pct)
+                .unwrap_or(std::cmp::Ordering::Equal),
+            13 => a.io_scheduler.cmp(&b.io_scheduler),
+            14 => a
+                .temp
+                .unwrap_or(0.0)
+                .partial_cmp(&b.temp.unwrap_or(0.0))
+                .unwrap_or(std::cmp::Ordering::Equal),
+            15 => a.health_pct.unwrap_or(0).cmp(&b.health_pct.unwrap_or(0)),
+            16 => a
+                .power_cycles
+                .unwrap_or(0)
+                .cmp(&b.power_cycles.unwrap_or(0)),
+            17 => a.is_ssd.cmp(&b.is_ssd),
+            18 => a.mount_options.cmp(&b.mount_options),
+            _ => a.name.cmp(&b.name),
+        };
+        if d_sort.ascending {
+            cmp
+        } else {
+            cmp.reverse()
+        }
+    });
+
+    let rows = sorted_disks.iter().map(|disk| {
         let usage_percent = if disk.total > 0 {
             (disk.used as f64 / disk.total as f64 * 100.0) as f32
         } else {
@@ -382,44 +451,54 @@ pub(super) fn render_disks_tab(
         ));
     }
 
-    let table = Table::new(
-        rows,
-        [
-            Constraint::Min(8),
-            Constraint::Length(14),
-            Constraint::Length(6),
-            Constraint::Length(9),
-            Constraint::Length(9),
-            Constraint::Length(9),
-            Constraint::Length(12),
-            Constraint::Length(12),
-            Constraint::Length(6),
-            Constraint::Length(10),
-            Constraint::Length(10),
-            Constraint::Length(7),
-            Constraint::Length(6),
-            Constraint::Length(10),
-            Constraint::Length(6),
-            Constraint::Length(6),
-            Constraint::Length(7),
-            Constraint::Length(5),
-            Constraint::Min(12),
-        ],
-    )
-    .header(
-        Row::new(headers).style(
-            Style::default()
-                .fg(theme.primary)
-                .add_modifier(Modifier::BOLD),
-        ),
-    )
-    .block(
-        Block::default()
-            .title(disks_title)
-            .borders(Borders::ALL)
-            .border_type(crate::term::widgets::BorderType::Rounded)
-            .border_style(Style::default().fg(theme.border)),
-    );
+    let disk_widths = [
+        Constraint::Min(8),
+        Constraint::Length(14),
+        Constraint::Length(6),
+        Constraint::Length(9),
+        Constraint::Length(9),
+        Constraint::Length(9),
+        Constraint::Length(12),
+        Constraint::Length(12),
+        Constraint::Length(6),
+        Constraint::Length(10),
+        Constraint::Length(10),
+        Constraint::Length(7),
+        Constraint::Length(6),
+        Constraint::Length(10),
+        Constraint::Length(6),
+        Constraint::Length(6),
+        Constraint::Length(7),
+        Constraint::Length(5),
+        Constraint::Min(12),
+    ];
+    let table = Table::new(rows, disk_widths)
+        .header(
+            Row::new(headers).style(
+                Style::default()
+                    .fg(theme.primary)
+                    .add_modifier(Modifier::BOLD),
+            ),
+        )
+        .block(
+            Block::default()
+                .title(disks_title)
+                .borders(Borders::ALL)
+                .border_type(crate::term::widgets::BorderType::Rounded)
+                .border_style(Style::default().fg(theme.border)),
+        );
 
+    let disk_len = sorted_disks.len();
     f.render_widget(table, main_area);
+    record_table_hit(
+        &mut state.ui_hit_map,
+        4,
+        0,
+        main_area,
+        &disk_widths,
+        0,
+        0,
+        0,
+        disk_len,
+    );
 }

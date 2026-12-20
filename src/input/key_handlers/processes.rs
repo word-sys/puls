@@ -119,20 +119,38 @@ pub(crate) fn handle_process_action_keys(
     key: crate::term::event::KeyEvent,
 ) -> Option<bool> {
     match key.code {
-        KeyCode::Char('k') | KeyCode::Char('K') | KeyCode::F(9)
+        KeyCode::Char(' ')
+            if state.active_tab == 1
+                && state.selected_pid.is_none()
+                && state.signal_modal.is_none() =>
+        {
+            toggle_process_multi_select(state);
+        }
+
+        KeyCode::Char('f')
             if state.active_tab == 1
                 && state.selected_pid.is_none()
                 && state.signal_modal.is_none() =>
         {
             if let Some(idx) = state.process_table_state.selected() {
-                if idx < state.dynamic_data.processes.len() {
-                    let proc_info = &state.dynamic_data.processes[idx];
-                    if let Ok(pid_num) = proc_info.pid.parse::<u32>() {
-                        let pid = crate::types::Pid::from(pid_num);
-                        state.signal_modal = Some((pid, proc_info.name.clone(), 0));
+                if let Some(proc_info) = state.dynamic_data.processes.get(idx) {
+                    let name = proc_info.name.clone();
+                    if let Some(pos) = state.pinned_processes.iter().position(|n| n == &name) {
+                        state.pinned_processes.remove(pos);
+                    } else {
+                        state.pinned_processes.push(name);
                     }
+                    persist_settings(state);
                 }
             }
+        }
+
+        KeyCode::Char('k') | KeyCode::Char('K') | KeyCode::F(9)
+            if state.active_tab == 1
+                && state.selected_pid.is_none()
+                && state.signal_modal.is_none() =>
+        {
+            open_process_signal_modal(state);
         }
 
         KeyCode::Char('a')
@@ -181,34 +199,12 @@ pub(crate) fn handle_process_action_keys(
                 && state.selected_pid.is_none()
                 && state.signal_modal.is_none() =>
         {
-            if let Some(idx) = state.process_table_state.selected() {
-                if let Some(proc_info) = state.dynamic_data.processes.get(idx) {
-                    if let Ok(pid_num) = proc_info.pid.parse::<u32>() {
-                        let current_nice = proc_info.nice;
-                        let delta = if key.code == KeyCode::Char('[') {
-                            -1
-                        } else {
-                            1
-                        };
-                        let new_nice = (current_nice + delta).clamp(-20, 19);
-
-                        match crate::sys::ffi::set_process_nice(
-                            crate::types::Pid::from(pid_num),
-                            new_nice,
-                        ) {
-                            Ok(()) => {
-                                if let Some(proc_mut) = state.dynamic_data.processes.get_mut(idx) {
-                                    proc_mut.nice = new_nice;
-                                }
-                            }
-                            Err(err) => {
-                                state.service_status_modal =
-                                    Some(("Renice Failed".to_string(), err));
-                            }
-                        }
-                    }
-                }
-            }
+            let delta = if key.code == KeyCode::Char('[') {
+                -1
+            } else {
+                1
+            };
+            apply_renice_delta(state, delta);
         }
 
         _ => return None,
@@ -261,4 +257,83 @@ pub(crate) fn handle_process_open_keys(
         _ => return None,
     }
     Some(false)
+}
+
+pub(crate) fn toggle_process_multi_select(state: &mut AppState) {
+    if let Some(idx) = state.process_table_state.selected() {
+        if let Some(proc_info) = state.dynamic_data.processes.get(idx) {
+            if let Ok(pid_num) = proc_info.pid.parse::<u32>() {
+                let pid = crate::types::Pid::from(pid_num);
+                if !state.selected_pids.remove(&pid) {
+                    state.selected_pids.insert(pid);
+                }
+            }
+        }
+        handle_process_navigation(state, true);
+    }
+}
+
+pub(crate) fn open_process_signal_modal(state: &mut AppState) {
+    if !state.selected_pids.is_empty() {
+        let pids: Vec<crate::types::Pid> = state.selected_pids.iter().copied().collect();
+        let first = pids[0];
+        let label = format!("{} selected processes", pids.len());
+        state.batch_signal_pids = pids;
+        state.signal_modal = Some((first, label, 0));
+        return;
+    }
+    if let Some(idx) = state.process_table_state.selected() {
+        if idx < state.dynamic_data.processes.len() {
+            let proc_info = &state.dynamic_data.processes[idx];
+            if let Ok(pid_num) = proc_info.pid.parse::<u32>() {
+                let pid = crate::types::Pid::from(pid_num);
+                state.batch_signal_pids.clear();
+                state.signal_modal = Some((pid, proc_info.name.clone(), 0));
+            }
+        }
+    }
+}
+
+pub(crate) fn apply_renice_delta(state: &mut AppState, delta: i32) {
+    if !state.selected_pids.is_empty() {
+        let targets: Vec<crate::types::Pid> = state.selected_pids.iter().copied().collect();
+        let mut errs = Vec::new();
+        for pid in targets {
+            let pid_str = pid.to_string();
+            if let Some(proc_mut) = state
+                .dynamic_data
+                .processes
+                .iter_mut()
+                .find(|p| p.pid == pid_str)
+            {
+                let new_nice = (proc_mut.nice + delta).clamp(-20, 19);
+                match crate::sys::ffi::set_process_nice(pid, new_nice) {
+                    Ok(()) => proc_mut.nice = new_nice,
+                    Err(err) => errs.push(format!("PID {}: {}", pid, err)),
+                }
+            }
+        }
+        if !errs.is_empty() {
+            state.service_status_modal = Some(("Batch Renice Errors".to_string(), errs.join("\n")));
+        }
+        return;
+    }
+    if let Some(idx) = state.process_table_state.selected() {
+        if let Some(proc_info) = state.dynamic_data.processes.get(idx) {
+            if let Ok(pid_num) = proc_info.pid.parse::<u32>() {
+                let new_nice = (proc_info.nice + delta).clamp(-20, 19);
+                match crate::sys::ffi::set_process_nice(crate::types::Pid::from(pid_num), new_nice)
+                {
+                    Ok(()) => {
+                        if let Some(proc_mut) = state.dynamic_data.processes.get_mut(idx) {
+                            proc_mut.nice = new_nice;
+                        }
+                    }
+                    Err(err) => {
+                        state.service_status_modal = Some(("Renice Failed".to_string(), err));
+                    }
+                }
+            }
+        }
+    }
 }

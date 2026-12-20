@@ -513,6 +513,127 @@ pub struct BootInfo {
     pub timestamp: String,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TableSort {
+    pub column: u8,
+    pub ascending: bool,
+}
+
+impl TableSort {
+    pub fn toggle(&mut self, col: u8, default_asc: bool) {
+        if self.column == col {
+            self.ascending = !self.ascending;
+        } else {
+            self.column = col;
+            self.ascending = default_asc;
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ProcessHistory {
+    pub pid: Option<Pid>,
+    pub cpu: VecDeque<u64>,
+    pub rss_kib: VecDeque<u64>,
+    pub io_kib_s: VecDeque<u64>,
+    pub prev_io_bytes: Option<u64>,
+}
+
+impl ProcessHistory {
+    pub fn clear(&mut self) {
+        self.pid = None;
+        self.cpu.clear();
+        self.rss_kib.clear();
+        self.io_kib_s.clear();
+        self.prev_io_bytes = None;
+    }
+
+    pub fn push_sample(
+        &mut self,
+        pid: Pid,
+        cpu: f32,
+        rss_bytes: u64,
+        io_bytes: u64,
+        max_len: usize,
+    ) {
+        if self.pid != Some(pid) {
+            self.clear();
+            self.pid = Some(pid);
+        }
+        let cap = max_len.max(10);
+        let cpu_val = (cpu.clamp(0.0, 100.0) * 10.0).round() as u64;
+        let rss_val = rss_bytes / 1024;
+        let io_delta_kib = match self.prev_io_bytes.replace(io_bytes) {
+            Some(prev) => io_bytes.saturating_sub(prev) / 1024,
+            None => 0,
+        };
+        self.cpu.push_back(cpu_val);
+        self.rss_kib.push_back(rss_val);
+        self.io_kib_s.push_back(io_delta_kib);
+        while self.cpu.len() > cap {
+            self.cpu.pop_front();
+        }
+        while self.rss_kib.len() > cap {
+            self.rss_kib.pop_front();
+        }
+        while self.io_kib_s.len() > cap {
+            self.io_kib_s.pop_front();
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct TableHitArea {
+    pub tab: usize,
+    pub table_id: u8,
+    pub header_row: u16,
+    pub data_start_row: u16,
+    pub data_end_row: u16,
+    pub left: u16,
+    pub right: u16,
+    pub col_bounds: Vec<(u16, u16)>,
+    pub row_offset: usize,
+    pub data_len: usize,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum ModalHitKind {
+    Palette,
+    Help,
+    Settings,
+    Signal,
+    Ioprio,
+    Affinity,
+    Viewer,
+}
+
+#[derive(Clone, Debug)]
+pub struct ModalHitArea {
+    pub kind: ModalHitKind,
+    pub x: u16,
+    pub y: u16,
+    pub width: u16,
+    pub height: u16,
+    pub list_start_row: u16,
+    pub row_step: u16,
+    pub item_count: usize,
+    pub scroll_offset: usize,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct UiHitMap {
+    pub compact: bool,
+    pub tables: Vec<TableHitArea>,
+    pub modal: Option<ModalHitArea>,
+}
+
+impl UiHitMap {
+    pub fn clear(&mut self) {
+        self.tables.clear();
+        self.modal = None;
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct AppState {
     pub active_tab: usize,
@@ -587,6 +708,32 @@ pub struct AppState {
     pub replay_idx: usize,
     pub data_generation: u64,
     pub terminal_focused: bool,
+    pub keymap: crate::keymap::KeyMap,
+    pub show_command_palette: bool,
+    pub palette_query: String,
+    pub palette_selected_idx: usize,
+    pub show_help_overlay: bool,
+    pub help_scroll: usize,
+    pub selected_pids: std::collections::BTreeSet<Pid>,
+    pub batch_signal_pids: Vec<Pid>,
+    pub saved_filters: Vec<(String, String)>,
+    pub active_saved_filter_idx: Option<usize>,
+    pub process_history: ProcessHistory,
+    pub pinned_processes: Vec<String>,
+    pub pinned_services: Vec<String>,
+    pub compact_mode: bool,
+    pub no_color: bool,
+    pub custom_themes: Vec<crate::ui::colors::CustomTheme>,
+    pub disk_sort: TableSort,
+    pub net_sort: TableSort,
+    pub socket_sort: TableSort,
+    pub service_sort: TableSort,
+    pub log_sort: TableSort,
+    pub config_sort: TableSort,
+    pub container_sort: TableSort,
+    pub sensor_sort: TableSort,
+    pub ui_hit_map: UiHitMap,
+    pub last_mouse_click: Option<(std::time::Instant, u16, u16)>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -683,10 +830,16 @@ pub struct ConfigItem {
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub enum ProcessSortBy {
+    Pid,
+    Name,
+    Cgroup,
+    User,
+    Nice,
     #[default]
     Cpu,
     Memory,
-    Name,
+    DiskRead,
+    DiskWrite,
     General,
 }
 
@@ -705,6 +858,12 @@ pub struct AppConfig {
     pub default_tab: usize,
     pub process_tree_view: bool,
     pub transparent_background: bool,
+    pub compact_mode: bool,
+    pub no_color: bool,
+    pub keybindings: std::collections::HashMap<String, String>,
+    pub saved_filters: Vec<(String, String)>,
+    pub pinned_processes: Vec<String>,
+    pub pinned_services: Vec<String>,
     pub record_path: Option<String>,
     pub replay_path: Option<String>,
 }

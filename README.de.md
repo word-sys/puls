@@ -54,7 +54,8 @@ PULS v0.10.1 basiert vollständig auf der Rust-Standardbibliothek und direkten L
 *   **Prozesse & Container**: Baumansicht (`t`), `Unit / Cgroup`-Spalte, POSIX-Signale (`k`/`F9`), Renice (`[`/`]`), CPU-Affinität (`a`), I/O-Priorität (`i`), Prozess-Inspektor mit PSS/FD/Threads (`Enter`), Docker/Podman-Steuerung (`s`/`x`/`r`/`p`/`l`).
 *   **Systemd-Dienste & Logs**: System- vs. `--user`-Umschaltung (`u`), Unit-Datei-Ansicht (`v`), Timer & `Boot Blame` (`Links`/`Rechts`), 4-spaltiger strukturierter JSON-Journal-Viewer (`EMERG..DEBUG`).
 *   **Snapshots & Flight Recorder**: Headless-JSON/Markdown-Export (`--snapshot [PFAD]` oder `E`), JSONL-Aufzeichnung (`--record`) und Offline-Wiedergabe (`--replay` mit `<`/`>`).
-*   **7 Sprachen & 6 Themes**: Persistente Einstellungen (`F2`/`Shift+S` -> `~/.config/puls/config.ini`) und vollständige Mausunterstützung.
+*   **7 Sprachen, Eigene Themes & `NO_COLOR`**: Persistente Einstellungen (`F2`/`Shift+S` -> `~/.config/puls/config.ini` mit `[puls]`, `[keybindings]`, `[filters]`, `[pins]`), 6 eingebaute Themes (`t`) + eigene `~/.config/puls/themes/*.toml`-Themes, `--no-color` / `NO_COLOR` sowie Kompaktmodus (`--compact` / `C`, automatisch unter `80×24`, Hinweis unter `40×12`).
+*   **Befehlspalette, Hilfe & Bedienung**: Fuzzy-Befehlspalette (`:` / `Ctrl+P`), Live-Tastenkürzel-Hilfe (`?` / `F1`), anpassbare Tastenkürzel, klickbare Spaltensortierung, Mausunterstützung in Tabellen und Dialogen (Auswahl, Doppelklick zum Öffnen, Klick außerhalb zum Schließen), Mehrfachauswahl (`Space`) für Batch-Signal/Renice, strukturierte/Regex-Prozesssuche (`user:`, `port:`, `file:`, `re:`/`/.../`) mit gespeicherten Filtern (`Ctrl+F` / `'`), CPU/RSS/I/O-Verlaufs-Sparklines im Inspektor und angeheftete Prozesse/Dienste im Dashboard (`f`).
 
 ---
 
@@ -64,6 +65,11 @@ PULS v0.10.1 basiert vollständig auf der Rust-Standardbibliothek und direkten L
 | :--- | :--- |
 | `q` / `Esc` | PULS beenden (oder aktives Modal schließen) |
 | `Tab` / `1`..`9`, `0`, `-`, `=`, `+` | Tabs wechseln (`1`: Dashboard, `2`: Prozesse, `3`: CPU, `4`: Speicher, `5`: Datenträger, `6`: Netzwerk, `7`: GPU, `8`: System, `9`: Dienste, `0`: Logs, `-`: Konfig, `=`: Container, `+`: Sensoren) |
+| `:` / `Ctrl+P` | Befehlspalette öffnen |
+| `?` / `F1` | Live-Hilfe & Tastenkürzel öffnen |
+| `C` | Kompaktmodus umschalten |
+| `Space` / `f` | Mehrfachauswahl (Batch-Signal/Renice) / Prozess oder Dienst anheften |
+| `Ctrl+F` / `'` | Filter speichern / Gespeicherte Filter durchschalten |
 | `F2` / `Shift+S` / `s` | Einstellungen öffnen / schließen |
 | `E` | Sofortigen JSON-Snapshot exportieren (`puls_snapshot_<zeit>.json`) |
 | `<` / `>` | Im `--replay`-Modus spulen (oder Boot-Sitzung in Logs wechseln) |

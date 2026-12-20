@@ -87,10 +87,11 @@ pub(super) fn render_services_tab(
         let header_status = translator.t("header.status");
         let header_enabled = translator.t("header.enabled");
 
+        let svc_sort = state.service_sort;
         let headers = vec![
-            header_name.as_str(),
-            header_status.as_str(),
-            header_enabled.as_str(),
+            sort_header(&header_name, svc_sort.column == 0, svc_sort.ascending),
+            sort_header(&header_status, svc_sort.column == 1, svc_sort.ascending),
+            sort_header(&header_enabled, svc_sort.column == 2, svc_sort.ascending),
         ];
 
         let running_cnt = services
@@ -140,10 +141,18 @@ pub(super) fn render_services_tab(
             } else {
                 ("─ disabled", Style::default().fg(theme.text_secondary))
             };
-            let name_display = if can_manage {
-                s.name.clone()
-            } else {
-                format!("{} [RO]", s.name)
+            let is_pinned = state.pinned_services.iter().any(|n| n == &s.name);
+            let name_display = {
+                let base = if can_manage {
+                    s.name.clone()
+                } else {
+                    format!("{} [RO]", s.name)
+                };
+                if is_pinned {
+                    format!("◆ {}", base)
+                } else {
+                    base
+                }
             };
             let name_style = if is_editing {
                 Style::default()
@@ -167,58 +176,68 @@ pub(super) fn render_services_tab(
             ])
         });
 
-        let table = Table::new(
-            rows,
-            [
-                Constraint::Min(38),
-                Constraint::Length(22),
-                Constraint::Length(14),
-            ],
-        )
-        .header(
-            Row::new(headers).style(
+        let svc_widths = [
+            Constraint::Min(38),
+            Constraint::Length(22),
+            Constraint::Length(14),
+        ];
+        let table = Table::new(rows, svc_widths)
+            .header(
+                Row::new(headers).style(
+                    Style::default()
+                        .fg(theme.primary)
+                        .add_modifier(Modifier::BOLD),
+                ),
+            )
+            .highlight_style(
                 Style::default()
-                    .fg(theme.primary)
+                    .bg(theme.border)
+                    .fg(theme.highlight)
                     .add_modifier(Modifier::BOLD),
-            ),
-        )
-        .highlight_style(
-            Style::default()
-                .bg(theme.border)
-                .fg(theme.highlight)
-                .add_modifier(Modifier::BOLD),
-        )
-        .highlight_symbol(">> ")
-        .block(
-            Block::default()
-                .title(if can_manage {
-                    format!(
-                        " {} [{}] — Active: {} | Failed: {} ",
-                        translator.t("title.services"),
-                        scope_badge,
-                        running_cnt,
-                        failed_cnt
-                    )
-                } else {
-                    format!(
-                        " {} [{}] {} — Active: {} | Failed: {} ",
-                        translator.t("title.services"),
-                        scope_badge,
-                        translator.t("modal.read_only"),
-                        running_cnt,
-                        failed_cnt
-                    )
-                })
-                .borders(Borders::ALL)
-                .border_type(crate::term::widgets::BorderType::Rounded)
-                .border_style(if can_manage {
-                    Style::default().fg(theme.border)
-                } else {
-                    Style::default().fg(theme.text_secondary)
-                }),
-        );
+            )
+            .highlight_symbol(">> ")
+            .block(
+                Block::default()
+                    .title(if can_manage {
+                        format!(
+                            " {} [{}] — Active: {} | Failed: {} ",
+                            translator.t("title.services"),
+                            scope_badge,
+                            running_cnt,
+                            failed_cnt
+                        )
+                    } else {
+                        format!(
+                            " {} [{}] {} — Active: {} | Failed: {} ",
+                            translator.t("title.services"),
+                            scope_badge,
+                            translator.t("modal.read_only"),
+                            running_cnt,
+                            failed_cnt
+                        )
+                    })
+                    .borders(Borders::ALL)
+                    .border_type(crate::term::widgets::BorderType::Rounded)
+                    .border_style(if can_manage {
+                        Style::default().fg(theme.border)
+                    } else {
+                        Style::default().fg(theme.text_secondary)
+                    }),
+            );
 
+        let svc_len = services.len();
         f.render_stateful_widget(table, chunks[1], &mut state.services_table_state);
+        record_table_hit(
+            &mut state.ui_hit_map,
+            8,
+            0,
+            chunks[1],
+            &svc_widths,
+            3,
+            0,
+            state.services_table_state.offset(),
+            svc_len,
+        );
     } else if state.services_subtab == 1 {
         let timers = &state.timers;
         if timers.is_empty() {

@@ -196,6 +196,86 @@ pub(super) fn render_dashboard_storage(
     }
 }
 
+pub(super) fn render_pinned_strip(
+    f: &mut Frame,
+    state: &AppState,
+    area: Rect,
+    translator: &Translator,
+    theme: &crate::ui::colors::ColorScheme,
+) {
+    let mut spans = Vec::new();
+    for (idx, name) in state.pinned_processes.iter().enumerate() {
+        if idx > 0 {
+            spans.push(Span::styled(
+                " | ",
+                Style::default().fg(theme.text_secondary),
+            ));
+        }
+        if let Some(p) = state
+            .dynamic_data
+            .processes
+            .iter()
+            .find(|proc_info| &proc_info.name == name)
+        {
+            spans.push(Span::styled(
+                format!("★ {} ", p.name),
+                Style::default()
+                    .fg(theme.highlight)
+                    .add_modifier(Modifier::BOLD),
+            ));
+            spans.push(Span::styled(
+                format!("{:.1}% {}", p.cpu, format_size(p.mem)),
+                Style::default().fg(get_usage_color(p.cpu)),
+            ));
+        } else {
+            spans.push(Span::styled(
+                format!("★ {} (off)", name),
+                Style::default().fg(theme.text_secondary),
+            ));
+        }
+    }
+    for name in &state.pinned_services {
+        if !spans.is_empty() {
+            spans.push(Span::styled(
+                " | ",
+                Style::default().fg(theme.text_secondary),
+            ));
+        }
+        if let Some(s) = state.services.iter().find(|svc| &svc.name == name) {
+            let col = if s.status.eq_ignore_ascii_case("running")
+                || s.status.eq_ignore_ascii_case("active")
+            {
+                theme.success
+            } else if s.status.to_ascii_lowercase().contains("fail") {
+                theme.error
+            } else {
+                theme.warning
+            };
+            spans.push(Span::styled(
+                format!("◆ {} ", s.name),
+                Style::default()
+                    .fg(theme.primary)
+                    .add_modifier(Modifier::BOLD),
+            ));
+            spans.push(Span::styled(s.status.clone(), Style::default().fg(col)));
+        } else {
+            spans.push(Span::styled(
+                format!("◆ {} (?)", name),
+                Style::default().fg(theme.text_secondary),
+            ));
+        }
+    }
+
+    let p = Paragraph::new(Line::from(spans)).block(
+        Block::default()
+            .title(format!(" {} ", translator.t("dashboard.pinned")))
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(Style::default().fg(theme.border)),
+    );
+    f.render_widget(p, area);
+}
+
 pub(super) fn render_dashboard_tab(
     f: &mut Frame,
     state: &mut AppState,
@@ -203,23 +283,57 @@ pub(super) fn render_dashboard_tab(
     translator: &Translator,
     theme: &crate::ui::colors::ColorScheme,
 ) {
+    let has_pins = !state.pinned_processes.is_empty() || !state.pinned_services.is_empty();
+
+    if area.width < 76 || area.height < 18 {
+        let mut constraints = vec![Constraint::Length(3)];
+        if has_pins {
+            constraints.push(Constraint::Length(3));
+        }
+        constraints.push(Constraint::Min(4));
+        let chunks = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints(constraints)
+            .split(area);
+        let mut idx = 0;
+        render_system_status(f, state, chunks[idx], translator, theme);
+        idx += 1;
+        if has_pins {
+            render_pinned_strip(f, state, chunks[idx], translator, theme);
+            idx += 1;
+        }
+        render_top_processes(f, state, chunks[idx], translator, theme);
+        return;
+    }
+
+    let mut constraints = vec![Constraint::Length(3)];
+    if has_pins {
+        constraints.push(Constraint::Length(3));
+    }
+    constraints.push(Constraint::Length(5));
+    constraints.push(Constraint::Percentage(40));
+    constraints.push(Constraint::Min(10));
+
     let chunks = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(3),
-            Constraint::Length(5),
-            Constraint::Percentage(40),
-            Constraint::Min(10),
-        ])
+        .constraints(constraints)
         .split(area);
 
-    render_system_status(f, state, chunks[0], translator, theme);
-    render_dashboard_diagnostics(f, state, chunks[1], translator, theme);
+    let mut idx = 0;
+    render_system_status(f, state, chunks[idx], translator, theme);
+    idx += 1;
+    if has_pins {
+        render_pinned_strip(f, state, chunks[idx], translator, theme);
+        idx += 1;
+    }
+    render_dashboard_diagnostics(f, state, chunks[idx], translator, theme);
+    idx += 1;
 
     let chart_chunks = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
-        .split(chunks[2]);
+        .split(chunks[idx]);
+    idx += 1;
 
     render_dashboard_cpu_chart(f, state, chart_chunks[0], translator, theme);
     render_dashboard_mem_chart(f, state, chart_chunks[1], translator, theme);
@@ -231,7 +345,7 @@ pub(super) fn render_dashboard_tab(
             Constraint::Percentage(35),
             Constraint::Percentage(30),
         ])
-        .split(chunks[3]);
+        .split(chunks[idx]);
 
     render_top_processes(f, state, bottom_chunks[0], translator, theme);
     render_dashboard_storage(f, state, bottom_chunks[1], translator, theme);

@@ -54,7 +54,8 @@ PULS v0.10.1 repose exclusivement sur la bibliothèque standard Rust et les inte
 *   **Processus & Conteneurs** : Arbre hiérarchique (`t`), colonne `Unit / Cgroup`, signaux POSIX (`k`/`F9`), renice (`[`/`]`), affinité CPU (`a`), priorité E/S (`i`), inspecteur détaillé PSS/FD/Threads (`Enter`), contrôle Docker/Podman (`s`/`x`/`r`/`p`/`l`).
 *   **Services Systemd & Journaux** : Bascule système/`--user` (`u`), visualiseur de fichier d'unité (`v`), minuteries et `Boot Blame` (`Gauche`/`Droite`), journaux structurés JSON 4 colonnes avec priorités exactes `EMERG..DEBUG`.
 *   **Snapshots & Enregistreur de Vol** : Export instantané JSON/Markdown (`--snapshot [CHEMIN]` ou touche `E`), enregistrement JSONL (`--record`) et lecture hors ligne (`--replay` avec `<`/`>`).
-*   **7 Langues et 6 Thèmes** : Paramètres persistants (`F2`/`Shift+S` -> `~/.config/puls/config.ini`) et support souris complet.
+*   **7 Langues, Thèmes Personnalisés et `NO_COLOR`** : Paramètres persistants (`F2`/`Shift+S` -> `~/.config/puls/config.ini` avec `[puls]`, `[keybindings]`, `[filters]`, `[pins]`), 6 thèmes intégrés (`t`) + thèmes `~/.config/puls/themes/*.toml`, `--no-color` / `NO_COLOR` et mode compact (`--compact` / `C`, automatique sous `80×24`, avis sous `40×12`).
+*   **Palette de Commandes, Aide et Ergonomie** : Palette floue (`:` / `Ctrl+P`), aide des raccourcis en direct (`?` / `F1`), raccourcis personnalisables, tri par clic sur les en-têtes, support souris dans les tableaux et fenêtres modales (sélection, double-clic, clic extérieur pour fermer), sélection multiple (`Space`) pour signal/renice groupé, recherche structurée/regex (`user:`, `port:`, `file:`, `re:`/`/.../`) avec filtres enregistrés (`Ctrl+F` / `'`), sparklines CPU/RSS/E/S dans l'inspecteur et éléments épinglés sur le tableau de bord (`f`).
 
 ---
 
@@ -64,6 +65,11 @@ PULS v0.10.1 repose exclusivement sur la bibliothèque standard Rust et les inte
 | :--- | :--- |
 | `q` / `Esc` | Quitter PULS (ou fermer la fenêtre modale) |
 | `Tab` / `1`..`9`, `0`, `-`, `=`, `+` | Changer d'onglet (`1`: Accueil, `2`: Processus, `3`: CPU, `4`: Mémoire, `5`: Disques, `6`: Réseau, `7`: GPU, `8`: Système, `9`: Services, `0`: Journaux, `-`: Config, `=`: Conteneurs, `+`: Capteurs) |
+| `:` / `Ctrl+P` | Ouvrir la palette de commandes |
+| `?` / `F1` | Ouvrir l'aide et les raccourcis |
+| `C` | Basculer le mode compact |
+| `Space` / `f` | Sélection multiple / Épingler processus ou service |
+| `Ctrl+F` / `'` | Enregistrer le filtre / Parcourir les filtres enregistrés |
 | `F2` / `Shift+S` / `s` | Ouvrir / fermer les Paramètres |
 | `E` | Exporter un snapshot JSON (`puls_snapshot_<date>.json`) |
 | `<` / `>` | Naviguer dans `--replay` (ou changer de démarrage dans Journaux) |

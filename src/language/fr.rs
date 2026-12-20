@@ -572,5 +572,20 @@ pub(super) fn dict() -> HashMap<&'static str, &'static str> {
     map.insert("sig.stop", "Suspendre l'exécution (geler le processus)");
     map.insert("sig.cont", "Reprendre l'exécution suspendue");
     map.insert("sig.int", "Interruption terminal (Ctrl+C)");
+    map.insert("palette.title", "Palette de commandes");
+    map.insert(
+        "palette.hint",
+        "↑↓: Sélectionner | Enter: Exécuter | Esc: Fermer",
+    );
+    map.insert("palette.empty", "Aucune commande correspondante");
+    map.insert("help_overlay.title", "Raccourcis et aide");
+    map.insert("help_overlay.hint", "↑↓/PgUp/PgDn: Défiler | ?/Esc: Fermer");
+    map.insert("settings.transparent_bg", "Fond transparent");
+    map.insert("settings.compact_mode", "Mode compact");
+    map.insert("dashboard.pinned", "Épinglés");
+    map.insert("proc_detail.history_cpu", "Historique CPU");
+    map.insert("proc_detail.history_rss", "Historique RSS");
+    map.insert("proc_detail.history_io", "Historique E/S");
+    map.insert("ui.too_small", "Terminal trop petit : {}x{} (min 40x12)");
     map
 }

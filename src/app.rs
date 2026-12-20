@@ -3,7 +3,9 @@ use crate::utils::LockExt;
 
 pub(crate) fn check_and_load_lazy_data(state: &mut AppState) {
     let needs_load = (state.active_tab == 7 && !state.user_sessions_loaded)
-        || (state.active_tab == 8 && !state.services_loaded)
+        || ((state.active_tab == 8
+            || (state.active_tab == 0 && !state.pinned_services.is_empty()))
+            && !state.services_loaded)
         || (state.active_tab == 9 && !state.logs_loaded)
         || (state.active_tab == 10 && !state.config_loaded);
 
@@ -18,7 +20,9 @@ pub(crate) fn check_and_load_lazy_data(state: &mut AppState) {
         state.user_sessions_loaded = true;
     }
 
-    if state.active_tab == 8 && !state.services_loaded {
+    if (state.active_tab == 8 || (state.active_tab == 0 && !state.pinned_services.is_empty()))
+        && !state.services_loaded
+    {
         let svc_mgr = system_service::SystemManager::with_user_scope(state.user_services_mode);
         state.services = svc_mgr.get_services();
         state
@@ -320,6 +324,19 @@ pub(crate) fn data_collection_loop(
 
         {
             let mut state = app_state.lock_safe();
+            if active_tab == 1 {
+                if let (Some(pid), Some(dp)) = (selected_pid, new_data.detailed_process.as_ref()) {
+                    state.process_history.push_sample(
+                        pid,
+                        dp.cpu_usage,
+                        dp.memory_rss,
+                        dp.io_read_bytes.saturating_add(dp.io_write_bytes),
+                        config.history_length,
+                    );
+                } else if selected_pid.is_none() && state.process_history.pid.is_some() {
+                    state.process_history.clear();
+                }
+            }
             state.dynamic_data = new_data;
             state.data_generation = state.data_generation.wrapping_add(1);
 

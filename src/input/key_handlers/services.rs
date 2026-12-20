@@ -43,6 +43,24 @@ pub(crate) fn handle_service_view_keys(
             }
         }
 
+        KeyCode::Char('f')
+            if state.active_tab == 8
+                && state.services_subtab == 0
+                && state.service_status_modal.is_none() =>
+        {
+            if let Some(idx) = state.services_table_state.selected() {
+                if let Some(service) = state.services.get(idx) {
+                    let name = service.name.clone();
+                    if let Some(pos) = state.pinned_services.iter().position(|n| n == &name) {
+                        state.pinned_services.remove(pos);
+                    } else {
+                        state.pinned_services.push(name);
+                    }
+                    persist_settings(state);
+                }
+            }
+        }
+
         KeyCode::Char('u')
             if state.active_tab == 8
                 && state.pending_service_action.is_none()

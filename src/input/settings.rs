@@ -1,7 +1,9 @@
 use super::*;
 
 pub(crate) fn persist_settings(state: &AppState) {
-    let _ = crate::config::save_user_settings(
+    let path = crate::config::get_config_file_path();
+    let _ = crate::config::save_full_user_settings(
+        &path,
         state.language,
         state.current_theme,
         state.refresh_rate_ms,
@@ -9,6 +11,11 @@ pub(crate) fn persist_settings(state: &AppState) {
         state.default_tab,
         state.process_tree_mode,
         state.transparent_background,
+        state.compact_mode,
+        &state.keymap.raw_overrides,
+        &state.saved_filters,
+        &state.pinned_processes,
+        &state.pinned_services,
     );
 }
 
@@ -31,7 +38,7 @@ pub(crate) fn modify_setting(state: &mut AppState, direction: i32) {
             state.temp_unit_fahrenheit = !state.temp_unit_fahrenheit;
         }
         2 => {
-            let count = crate::ui::colors::THEME_COUNT;
+            let count = (crate::ui::colors::THEME_COUNT + state.custom_themes.len()).max(1);
             state.current_theme = if direction >= 0 {
                 (state.current_theme + 1) % count
             } else {
@@ -74,6 +81,12 @@ pub(crate) fn modify_setting(state: &mut AppState, direction: i32) {
             } else {
                 state.language.prev()
             };
+        }
+        6 => {
+            state.transparent_background = !state.transparent_background;
+        }
+        7 => {
+            state.compact_mode = !state.compact_mode;
         }
         _ => {}
     }

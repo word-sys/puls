@@ -1,5 +1,132 @@
 use super::*;
 
+pub(super) fn render_compact_tab_bar(
+    f: &mut Frame,
+    state: &AppState,
+    area: Rect,
+    is_safe_mode: bool,
+    translator: &Translator,
+    theme: &crate::ui::colors::ColorScheme,
+) {
+    let tab_titles: Vec<Line> = [
+        "tab.dashboard",
+        "tab.process",
+        "tab.cpu",
+        "tab.memory",
+        "tab.disks",
+        "tab.network",
+        "tab.gpu",
+        "tab.system",
+        "tab.services",
+        "tab.logs",
+        "tab.config",
+        "tab.containers",
+        "tab.sensors",
+    ]
+    .iter()
+    .enumerate()
+    .map(|(i, &key)| {
+        let title = translator.t(key);
+        let style = if is_safe_mode && (i == 5 || i == 6 || i == 8 || i == 9 || i == 10) {
+            Style::default().fg(theme.text_secondary)
+        } else if i == state.active_tab {
+            Style::default()
+                .fg(theme.highlight)
+                .add_modifier(Modifier::BOLD | Modifier::REVERSED)
+        } else {
+            Style::default().fg(theme.text)
+        };
+        Line::from(Span::styled(title, style))
+    })
+    .collect();
+    let tabs = Tabs::new(tab_titles)
+        .select(state.active_tab)
+        .divider(" ")
+        .highlight_style(
+            Style::default()
+                .fg(theme.highlight)
+                .add_modifier(Modifier::BOLD | Modifier::REVERSED),
+        );
+    f.render_widget(tabs, area);
+}
+
+pub(super) fn render_compact_summary_bar(
+    f: &mut Frame,
+    state: &AppState,
+    area: Rect,
+    translator: &Translator,
+    theme: &crate::ui::colors::ColorScheme,
+) {
+    let usage = &state.dynamic_data.global_usage;
+    let mem_pct = if usage.mem_total > 0 {
+        (usage.mem_used as f64 / usage.mem_total as f64) * 100.0
+    } else {
+        0.0
+    };
+    let gpu_str = usage
+        .gpu_util
+        .map(|g| format!("{}%", g))
+        .unwrap_or_else(|| "N/A".to_string());
+    let temp_str = state
+        .dynamic_data
+        .temperatures
+        .cpu_temp
+        .map(|t| {
+            format!(
+                " {}",
+                crate::utils::format_temp_int(t, state.temp_unit_fahrenheit)
+            )
+        })
+        .unwrap_or_default();
+    let line = Line::from(vec![
+        Span::styled(
+            format!(
+                "{}: {:.0}%{} ",
+                translator.t("title.cpu"),
+                usage.cpu,
+                temp_str
+            ),
+            Style::default()
+                .fg(get_usage_color(usage.cpu))
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::raw("| "),
+        Span::styled(
+            format!(
+                "{}: {} ({:.0}%) ",
+                translator.t("title.memory"),
+                format_size(usage.mem_used),
+                mem_pct
+            ),
+            Style::default().fg(get_usage_color(mem_pct as f32)),
+        ),
+        Span::raw("| "),
+        Span::styled(
+            format!("{}: {} ", translator.t("title.gpu"), gpu_str),
+            Style::default().fg(theme.primary),
+        ),
+        Span::raw("| "),
+        Span::styled(
+            format!(
+                "v{} ^{} ",
+                format_rate(usage.net_down),
+                format_rate(usage.net_up)
+            ),
+            Style::default().fg(theme.accent),
+        ),
+        Span::raw("| "),
+        Span::styled(
+            format!(
+                "R:{} W:{}",
+                format_rate(usage.disk_read),
+                format_rate(usage.disk_write)
+            ),
+            Style::default().fg(theme.warning),
+        ),
+    ]);
+    f.render_widget(Paragraph::new(line), area);
+}
+
 pub(super) fn render_tab_bar(
     f: &mut Frame,
     state: &AppState,
@@ -424,9 +551,15 @@ pub(super) fn render_footer(f: &mut Frame, state: &AppState, area: Rect, transla
         String::new()
     };
 
+    let palette_hint = if area.width >= 76 {
+        " | [: Palette | ?: Help]"
+    } else {
+        ""
+    };
     let footer_msg = format!(
-        "{} | [E] Export | {}{}",
+        "{} | [E] Export{} | {}{}",
         alert_text,
+        palette_hint,
         translator.t("help.settings_badge"),
         self_overhead_str
     );

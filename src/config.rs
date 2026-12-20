@@ -15,6 +15,8 @@ pub struct Cli {
     pub tr: bool,
     pub verbose: bool,
     pub telemetry: bool,
+    pub compact: bool,
+    pub no_color: bool,
     pub snapshot: Option<String>,
     pub record: Option<String>,
     pub replay: Option<String>,
@@ -35,6 +37,8 @@ impl Cli {
             tr: false,
             verbose: false,
             telemetry: false,
+            compact: false,
+            no_color: false,
             snapshot: None,
             record: None,
             replay: None,
@@ -64,6 +68,8 @@ impl Cli {
                     println!("  --tr                 Shortcut for Turkish language");
                     println!("  -v, --verbose        Enable verbose stderr error logging");
                     println!("  --telemetry          Show initialization telemetry");
+                    println!("  --compact            Start in compact layout mode");
+                    println!("  --no-color           Disable ANSI colors (also respects NO_COLOR)");
                     println!("  --snapshot [PATH]    Capture single telemetry snapshot (stdout JSON, or .json/.md file) and exit");
                     println!(
                         "  --record <FILE>      Record telemetry frames to a JSONL flight log"
@@ -120,6 +126,12 @@ impl Cli {
                 }
                 "--telemetry" => {
                     cli.telemetry = true;
+                }
+                "--compact" => {
+                    cli.compact = true;
+                }
+                "--no-color" => {
+                    cli.no_color = true;
                 }
                 "--snapshot" => {
                     if i + 1 < args.len() && !args[i + 1].starts_with('-') {
@@ -188,6 +200,11 @@ pub struct UserSettings {
     pub default_tab: Option<usize>,
     pub process_tree_view: Option<bool>,
     pub transparent_background: Option<bool>,
+    pub compact_mode: Option<bool>,
+    pub keybindings: std::collections::HashMap<String, String>,
+    pub saved_filters: Vec<(String, String)>,
+    pub pinned_processes: Vec<String>,
+    pub pinned_services: Vec<String>,
 }
 
 pub fn load_user_settings() -> UserSettings {
@@ -197,49 +214,86 @@ pub fn load_user_settings() -> UserSettings {
 
 pub fn parse_settings_from_path(path: &std::path::Path) -> UserSettings {
     let mut settings = UserSettings::default();
+    let mut section = String::from("puls");
     if let Ok(content) = std::fs::read_to_string(path) {
         for line in content.lines() {
             let line = line.trim();
-            if line.is_empty()
-                || line.starts_with('#')
-                || line.starts_with(';')
-                || line.starts_with('[')
-            {
+            if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
+                continue;
+            }
+            if let Some(sec) = line.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+                section = sec.trim().to_ascii_lowercase();
                 continue;
             }
             if let Some((key, val)) = line.split_once('=') {
-                let key = key.trim().to_lowercase();
+                let raw_key = key.trim();
+                let key = raw_key.to_lowercase();
                 let val = val.trim();
-                match key.as_str() {
-                    "language" | "lang" => {
-                        settings.language = Some(Language::from_str(val));
-                    }
-                    "theme" => {
-                        if let Ok(t) = val.parse::<usize>() {
-                            settings.theme = Some(t % crate::ui::colors::THEME_COUNT);
+                match section.as_str() {
+                    "keybindings" => {
+                        if !raw_key.is_empty() && !val.is_empty() {
+                            settings.keybindings.insert(key, val.to_string());
                         }
                     }
-                    "refresh_rate_ms" | "refresh" => {
-                        if let Ok(r) = val.parse::<u64>() {
-                            settings.refresh_rate_ms = Some(r.clamp(100, 10000));
+                    "filters" => {
+                        if !raw_key.is_empty() && !val.is_empty() {
+                            settings
+                                .saved_filters
+                                .push((raw_key.to_string(), val.to_string()));
                         }
                     }
-                    "temp_unit" | "temp_unit_fahrenheit" | "fahrenheit" => {
-                        settings.temp_unit_fahrenheit =
-                            Some(val == "true" || val == "1" || val == "f" || val == "fahrenheit");
-                    }
-                    "default_tab" | "start_tab" => {
-                        if let Ok(t) = val.parse::<usize>() {
-                            settings.default_tab = Some(t.min(12));
+                    "pins" => match key.as_str() {
+                        "processes" => {
+                            settings.pinned_processes = val
+                                .split(',')
+                                .map(|s| s.trim().to_string())
+                                .filter(|s| !s.is_empty())
+                                .collect();
                         }
-                    }
-                    "tree_view" | "process_tree_view" => {
-                        settings.process_tree_view = Some(val == "true" || val == "1");
-                    }
-                    "transparent" | "transparent_background" => {
-                        settings.transparent_background = Some(val == "true" || val == "1");
-                    }
-                    _ => {}
+                        "services" => {
+                            settings.pinned_services = val
+                                .split(',')
+                                .map(|s| s.trim().to_string())
+                                .filter(|s| !s.is_empty())
+                                .collect();
+                        }
+                        _ => {}
+                    },
+                    _ => match key.as_str() {
+                        "language" | "lang" => {
+                            settings.language = Some(Language::from_str(val));
+                        }
+                        "theme" => {
+                            if let Ok(t) = val.parse::<usize>() {
+                                settings.theme = Some(t);
+                            }
+                        }
+                        "refresh_rate_ms" | "refresh" => {
+                            if let Ok(r) = val.parse::<u64>() {
+                                settings.refresh_rate_ms = Some(r.clamp(100, 10000));
+                            }
+                        }
+                        "temp_unit" | "temp_unit_fahrenheit" | "fahrenheit" => {
+                            settings.temp_unit_fahrenheit = Some(
+                                val == "true" || val == "1" || val == "f" || val == "fahrenheit",
+                            );
+                        }
+                        "default_tab" | "start_tab" => {
+                            if let Ok(t) = val.parse::<usize>() {
+                                settings.default_tab = Some(t.min(12));
+                            }
+                        }
+                        "tree_view" | "process_tree_view" => {
+                            settings.process_tree_view = Some(val == "true" || val == "1");
+                        }
+                        "transparent" | "transparent_background" => {
+                            settings.transparent_background = Some(val == "true" || val == "1");
+                        }
+                        "compact" | "compact_mode" => {
+                            settings.compact_mode = Some(val == "true" || val == "1");
+                        }
+                        _ => {}
+                    },
                 }
             }
         }
@@ -247,7 +301,9 @@ pub fn parse_settings_from_path(path: &std::path::Path) -> UserSettings {
     settings
 }
 
-pub fn save_user_settings(
+#[allow(clippy::too_many_arguments)]
+pub fn save_full_user_settings(
+    path: &std::path::Path,
     language: Language,
     theme: usize,
     refresh_rate_ms: u64,
@@ -255,16 +311,44 @@ pub fn save_user_settings(
     default_tab: usize,
     process_tree_view: bool,
     transparent_background: bool,
+    compact_mode: bool,
+    keybindings: &std::collections::HashMap<String, String>,
+    saved_filters: &[(String, String)],
+    pinned_processes: &[String],
+    pinned_services: &[String],
 ) -> Result<(), std::io::Error> {
-    let dir = get_config_dir();
-    std::fs::create_dir_all(&dir)?;
-    let path = dir.join("config.ini");
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
     let lang_str = language.code();
-    let content = format!(
-        "[puls]\nlanguage = {}\ntheme = {}\nrefresh_rate_ms = {}\ntemp_unit_fahrenheit = {}\ndefault_tab = {}\nprocess_tree_view = {}\ntransparent_background = {}\n",
-        lang_str, theme, refresh_rate_ms, temp_unit_fahrenheit, default_tab, process_tree_view, transparent_background
+    let mut content = format!(
+        "[puls]\nlanguage = {}\ntheme = {}\nrefresh_rate_ms = {}\ntemp_unit_fahrenheit = {}\ndefault_tab = {}\nprocess_tree_view = {}\ntransparent_background = {}\ncompact_mode = {}\n",
+        lang_str, theme, refresh_rate_ms, temp_unit_fahrenheit, default_tab, process_tree_view, transparent_background, compact_mode
     );
-    std::fs::write(&path, content)?;
+    if !keybindings.is_empty() {
+        content.push_str("\n[keybindings]\n");
+        let mut keys: Vec<_> = keybindings.iter().collect();
+        keys.sort_by(|a, b| a.0.cmp(b.0));
+        for (k, v) in keys {
+            content.push_str(&format!("{} = {}\n", k, v));
+        }
+    }
+    if !saved_filters.is_empty() {
+        content.push_str("\n[filters]\n");
+        for (name, query) in saved_filters {
+            content.push_str(&format!("{} = {}\n", name, query));
+        }
+    }
+    if !pinned_processes.is_empty() || !pinned_services.is_empty() {
+        content.push_str("\n[pins]\n");
+        if !pinned_processes.is_empty() {
+            content.push_str(&format!("processes = {}\n", pinned_processes.join(",")));
+        }
+        if !pinned_services.is_empty() {
+            content.push_str(&format!("services = {}\n", pinned_services.join(",")));
+        }
+    }
+    std::fs::write(path, content)?;
     Ok(())
 }
 
@@ -293,6 +377,8 @@ impl From<Cli> for AppConfig {
         let default_tab = saved.default_tab.unwrap_or(0);
         let process_tree_view = saved.process_tree_view.unwrap_or(false);
         let transparent_background = saved.transparent_background.unwrap_or(false);
+        let compact_mode = cli.compact || saved.compact_mode.unwrap_or(false);
+        let no_color = cli.no_color || std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty());
 
         Self {
             safe_mode: cli.safe,
@@ -308,6 +394,12 @@ impl From<Cli> for AppConfig {
             default_tab,
             process_tree_view,
             transparent_background,
+            compact_mode,
+            no_color,
+            keybindings: saved.keybindings,
+            saved_filters: saved.saved_filters,
+            pinned_processes: saved.pinned_processes,
+            pinned_services: saved.pinned_services,
             record_path: cli.record,
             replay_path: cli.replay,
         }
@@ -359,6 +451,12 @@ impl Default for AppConfig {
             default_tab: 0,
             process_tree_view: false,
             transparent_background: false,
+            compact_mode: false,
+            no_color: false,
+            keybindings: std::collections::HashMap::new(),
+            saved_filters: Vec::new(),
+            pinned_processes: Vec::new(),
+            pinned_services: Vec::new(),
             record_path: None,
             replay_path: None,
         }
@@ -384,6 +482,40 @@ mod tests {
         assert_eq!(parsed.default_tab, Some(2));
         assert_eq!(parsed.process_tree_view, Some(true));
         assert_eq!(parsed.transparent_background, Some(true));
+
+        let roundtrip_file = temp_dir.join("roundtrip.ini");
+        let mut kb = std::collections::HashMap::new();
+        kb.insert("command_palette".to_string(), "Ctrl+K".to_string());
+        let filters = vec![("web".to_string(), "port:443".to_string())];
+        let pin_p = vec!["sshd".to_string(), "nginx".to_string()];
+        let pin_s = vec!["ssh.service".to_string()];
+        save_full_user_settings(
+            &roundtrip_file,
+            Language::German,
+            7,
+            2000,
+            true,
+            1,
+            true,
+            true,
+            true,
+            &kb,
+            &filters,
+            &pin_p,
+            &pin_s,
+        )
+        .unwrap();
+        let rt = parse_settings_from_path(&roundtrip_file);
+        assert_eq!(rt.language, Some(Language::German));
+        assert_eq!(rt.theme, Some(7));
+        assert_eq!(rt.compact_mode, Some(true));
+        assert_eq!(
+            rt.keybindings.get("command_palette").map(String::as_str),
+            Some("Ctrl+K")
+        );
+        assert_eq!(rt.saved_filters, filters);
+        assert_eq!(rt.pinned_processes, pin_p);
+        assert_eq!(rt.pinned_services, pin_s);
 
         let _ = std::fs::remove_dir_all(&temp_dir);
     }

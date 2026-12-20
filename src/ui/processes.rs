@@ -230,10 +230,32 @@ pub(super) fn render_process_table(
     };
 
     let rows = processes.iter().map(|p| {
-        let display_name = if state.process_tree_mode && !p.tree_prefix.is_empty() {
-            format!("{}{}", p.tree_prefix, p.name)
+        let pid_parsed = p.pid.parse::<u32>().ok().map(crate::types::Pid::from);
+        let is_multi_sel = pid_parsed.is_some_and(|pid| state.selected_pids.contains(&pid));
+        let is_pinned = state.pinned_processes.iter().any(|n| n == &p.name);
+        let display_name = {
+            let base = if state.process_tree_mode && !p.tree_prefix.is_empty() {
+                format!("{}{}", p.tree_prefix, p.name)
+            } else {
+                p.name.clone()
+            };
+            if is_pinned {
+                format!("★ {}", base)
+            } else {
+                base
+            }
+        };
+        let pid_display = if is_multi_sel {
+            format!("*{}", p.pid)
         } else {
-            p.name.clone()
+            p.pid.clone()
+        };
+        let pid_style = if is_multi_sel {
+            Style::default()
+                .fg(theme.warning)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(theme.text_secondary)
         };
         let cgroup_str = p.cgroup_unit.as_deref().unwrap_or("-");
         let cgroup_style = if cgroup_str == "-" {
@@ -276,7 +298,7 @@ pub(super) fn render_process_table(
         };
 
         Row::new(vec![
-            Cell::from(p.pid.clone()).style(Style::default().fg(theme.text_secondary)),
+            Cell::from(pid_display).style(pid_style),
             Cell::from(truncate_string(&display_name, 30))
                 .style(Style::default().fg(theme.text).add_modifier(Modifier::BOLD)),
             Cell::from(truncate_string(cgroup_str, 20)).style(cgroup_style),
@@ -290,60 +312,115 @@ pub(super) fn render_process_table(
         .style(Style::default().fg(theme.text))
     });
 
-    let table = Table::new(
-        rows,
-        [
-            Constraint::Length(8),
-            Constraint::Min(18),
-            Constraint::Length(20),
-            Constraint::Length(10),
-            Constraint::Length(5),
-            Constraint::Length(8),
-            Constraint::Length(10),
-            Constraint::Length(11),
-            Constraint::Length(11),
-        ],
-    )
-    .header(
-        Row::new(vec![
-            header_pid,
-            header_name,
-            "Unit / Cgroup".to_string(),
-            header_user,
-            header_nice,
-            header_cpu,
-            header_memory,
-            header_disk_read,
-            header_disk_write,
-        ])
-        .style(
+    let proc_widths = [
+        Constraint::Length(8),
+        Constraint::Min(18),
+        Constraint::Length(20),
+        Constraint::Length(10),
+        Constraint::Length(5),
+        Constraint::Length(8),
+        Constraint::Length(10),
+        Constraint::Length(11),
+        Constraint::Length(11),
+    ];
+    let asc = state.sort_ascending;
+    let proc_title = {
+        let mut t = format!(" {}", translator.t("title.processes"));
+        if state.process_tree_mode {
+            t.push_str(" [TREE]");
+        }
+        if !state.selected_pids.is_empty() {
+            t.push_str(&format!(" [{} sel]", state.selected_pids.len()));
+        }
+        t.push(' ');
+        t
+    };
+
+    let table = Table::new(rows, proc_widths)
+        .header(
+            Row::new(vec![
+                sort_header(
+                    &header_pid,
+                    state.sort_by == crate::types::ProcessSortBy::Pid,
+                    asc,
+                ),
+                sort_header(
+                    &header_name,
+                    state.sort_by == crate::types::ProcessSortBy::Name,
+                    asc,
+                ),
+                sort_header(
+                    "Unit / Cgroup",
+                    state.sort_by == crate::types::ProcessSortBy::Cgroup,
+                    asc,
+                ),
+                sort_header(
+                    &header_user,
+                    state.sort_by == crate::types::ProcessSortBy::User,
+                    asc,
+                ),
+                sort_header(
+                    &header_nice,
+                    state.sort_by == crate::types::ProcessSortBy::Nice,
+                    asc,
+                ),
+                sort_header(
+                    &header_cpu,
+                    state.sort_by == crate::types::ProcessSortBy::Cpu,
+                    asc,
+                ),
+                sort_header(
+                    &header_memory,
+                    state.sort_by == crate::types::ProcessSortBy::Memory,
+                    asc,
+                ),
+                sort_header(
+                    &header_disk_read,
+                    state.sort_by == crate::types::ProcessSortBy::DiskRead,
+                    asc,
+                ),
+                sort_header(
+                    &header_disk_write,
+                    state.sort_by == crate::types::ProcessSortBy::DiskWrite,
+                    asc,
+                ),
+            ])
+            .style(
+                Style::default()
+                    .fg(theme.primary)
+                    .add_modifier(Modifier::BOLD),
+            )
+            .bottom_margin(1),
+        )
+        .block(
+            Block::default()
+                .title(proc_title)
+                .title_style(Style::default().fg(theme.text))
+                .borders(Borders::ALL)
+                .border_type(crate::term::widgets::BorderType::Rounded)
+                .border_style(Style::default().fg(theme.border)),
+        )
+        .highlight_style(
             Style::default()
-                .fg(theme.primary)
+                .bg(theme.border)
+                .fg(theme.highlight)
                 .add_modifier(Modifier::BOLD),
         )
-        .bottom_margin(1),
-    )
-    .block(
-        Block::default()
-            .title(if state.process_tree_mode {
-                format!(" {} [TREE] ", translator.t("title.processes"))
-            } else {
-                format!(" {} ", translator.t("title.processes"))
-            })
-            .title_style(Style::default().fg(theme.text))
-            .borders(Borders::ALL)
-            .border_type(crate::term::widgets::BorderType::Rounded)
-            .border_style(Style::default().fg(theme.border)),
-    )
-    .highlight_style(
-        Style::default()
-            .bg(theme.border)
-            .fg(theme.highlight)
-            .add_modifier(Modifier::BOLD),
-    )
-    .highlight_symbol(">> ");
+        .highlight_symbol(">> ");
 
+    let data_len = processes.len();
     f.render_stateful_widget(table, table_area, &mut state.process_table_state);
+    record_table_hit(
+        &mut state.ui_hit_map,
+        1,
+        0,
+        table_area,
+        &proc_widths,
+        3,
+        1,
+        state.process_table_state.offset(),
+        data_len,
+    );
 }
 
 pub(super) fn render_container_table(
@@ -542,8 +619,73 @@ pub(super) fn render_process_detail_tab(
         0 => {
             let overview_chunks = Layout::default()
                 .direction(Direction::Vertical)
-                .constraints([Constraint::Percentage(65), Constraint::Percentage(35)])
+                .constraints([
+                    Constraint::Percentage(55),
+                    Constraint::Length(5),
+                    Constraint::Min(6),
+                ])
                 .split(content_area);
+
+            let spark_chunks = Layout::default()
+                .direction(Direction::Horizontal)
+                .constraints([
+                    Constraint::Percentage(33),
+                    Constraint::Percentage(34),
+                    Constraint::Percentage(33),
+                ])
+                .split(overview_chunks[1]);
+
+            let cpu_hist: Vec<u64> = state.process_history.cpu.iter().copied().collect();
+            let cpu_block = Block::default()
+                .title(format!(
+                    " {} ({:.1}%) ",
+                    translator.t("proc_detail.history_cpu"),
+                    process.cpu_usage
+                ))
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(Style::default().fg(theme.border));
+            let cpu_inner = cpu_block.inner(spark_chunks[0]);
+            f.render_widget(cpu_block, spark_chunks[0]);
+            let cpu_spark = Sparkline::default()
+                .data(&cpu_hist)
+                .style(Style::default().fg(theme.primary));
+            f.render_widget(cpu_spark, cpu_inner);
+
+            let rss_hist: Vec<u64> = state.process_history.rss_kib.iter().copied().collect();
+            let rss_block = Block::default()
+                .title(format!(
+                    " {} ({}) ",
+                    translator.t("proc_detail.history_rss"),
+                    format_size(process.memory_rss)
+                ))
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(Style::default().fg(theme.border));
+            let rss_inner = rss_block.inner(spark_chunks[1]);
+            f.render_widget(rss_block, spark_chunks[1]);
+            let rss_spark = Sparkline::default()
+                .data(&rss_hist)
+                .style(Style::default().fg(theme.accent));
+            f.render_widget(rss_spark, rss_inner);
+
+            let io_hist: Vec<u64> = state.process_history.io_kib_s.iter().copied().collect();
+            let last_io = io_hist.last().copied().unwrap_or(0);
+            let io_block = Block::default()
+                .title(format!(
+                    " {} ({}/s) ",
+                    translator.t("proc_detail.history_io"),
+                    format_size(last_io * 1024)
+                ))
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(Style::default().fg(theme.border));
+            let io_inner = io_block.inner(spark_chunks[2]);
+            f.render_widget(io_block, spark_chunks[2]);
+            let io_spark = Sparkline::default()
+                .data(&io_hist)
+                .style(Style::default().fg(theme.warning));
+            f.render_widget(io_spark, io_inner);
 
             let block = Block::default()
                 .borders(Borders::ALL)
@@ -954,8 +1096,8 @@ pub(super) fn render_process_detail_tab(
                 .border_type(crate::term::widgets::BorderType::Rounded)
                 .border_style(Style::default().fg(theme.border));
 
-            let core_inner = core_block.inner(overview_chunks[1]);
-            f.render_widget(core_block, overview_chunks[1]);
+            let core_inner = core_block.inner(overview_chunks[2]);
+            f.render_widget(core_block, overview_chunks[2]);
 
             let cores_per_row = 8;
             let rows_needed = cores.len().div_ceil(cores_per_row);

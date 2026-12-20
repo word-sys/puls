@@ -533,5 +533,17 @@ pub(super) fn dict() -> HashMap<&'static str, &'static str> {
     map.insert("sig.stop", "Pause execution (freeze process)");
     map.insert("sig.cont", "Resume paused execution");
     map.insert("sig.int", "Terminal interrupt (Ctrl+C)");
+    map.insert("palette.title", "Command Palette");
+    map.insert("palette.hint", "↑↓: Select | Enter: Run | Esc: Close");
+    map.insert("palette.empty", "No matching commands");
+    map.insert("help_overlay.title", "Keybindings & Help");
+    map.insert("help_overlay.hint", "↑↓/PgUp/PgDn: Scroll | ?/Esc: Close");
+    map.insert("settings.transparent_bg", "Transparent Background");
+    map.insert("settings.compact_mode", "Compact Layout Mode");
+    map.insert("dashboard.pinned", "Pinned");
+    map.insert("proc_detail.history_cpu", "CPU History");
+    map.insert("proc_detail.history_rss", "RSS History");
+    map.insert("proc_detail.history_io", "I/O History");
+    map.insert("ui.too_small", "Terminal too small: {}x{} (min 40x12)");
     map
 }

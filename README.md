@@ -65,7 +65,8 @@ PULS v0.10.1 is built entirely on the Rust standard library and direct Linux ker
 ### 4. Multi-Bootloader, Live `sysctl` & Diagnostics
 *   **Bootloader & Kernel `sysctl` Editor (Tab 10)**: Switch subtabs (`Left`/`Right`) between GRUB / `systemd-boot` / `/etc/kernel/cmdline` and curated live `/proc/sys` kernel tunables (persisted atomically to `/etc/sysctl.d/99-puls.conf` via the `u` transactional diff modal).
 *   **Telemetry Snapshot Export & Flight Recorder**: Capture headless JSON or Markdown diagnostics (`--snapshot [PATH]` or `E` in-UI) and record/replay historical JSONL telemetry streams (`--record` / `--replay` with `<`/`>` scrubbing).
-*   **7 Languages & 6 Themes**: English, Türkçe, Français, Deutsch, Español, Italiano, and Русский (`L`/`l`), persistent Settings modal (`F2`/`Shift+S` -> `~/.config/puls/config.ini`), 6 themes (`t`), and full SGR mouse support.
+*   **7 Languages, Custom Themes & `NO_COLOR`**: English, Türkçe, Français, Deutsch, Español, Italiano, and Русский (`L`/`l`), persistent Settings modal (`F2`/`Shift+S` -> `~/.config/puls/config.ini` with `[puls]`, `[keybindings]`, `[filters]`, and `[pins]` sections), 6 built-in themes (`t`) plus custom `~/.config/puls/themes/*.toml` themes, `--no-color` / `NO_COLOR`, and compact mode (`--compact` / `C`, automatic below `80×24` with a graceful notice below `40×12`).
+*   **Command Palette, Help & Usability**: Fuzzy Command Palette (`:` / `Ctrl+P`), live keymap Help Overlay (`?` / `F1`), customizable keybindings, clickable column sorting across tables, mouse row select / double-click open / modal click-outside dismiss, multi-select processes (`Space`) for batch signal/renice, structured regex process search (`user:`, `port:`, `file:`, `re:`/`/.../`) with saved filters (`Ctrl+F` / `'`), per-process CPU/RSS/I/O history sparklines in the inspector, and pinned processes/services strip on the Dashboard (`f`).
 
 ---
 
@@ -76,7 +77,12 @@ PULS v0.10.1 is built entirely on the Rust standard library and direct Linux ker
 | :--- | :--- |
 | `q` / `Esc` | Quit PULS (or close open modal dialog) |
 | `Tab` / `1`..`9`, `0`, `-`, `=`, `+` | Switch tabs (`1`: Dashboard, `2`: Processes, `3`: CPU, `4`: Memory, `5`: Disks, `6`: Network, `7`: GPU, `8`: System, `9`: Services, `0`: Logs, `-`: Config, `=`: Containers, `+`: Sensors) |
-| `Left Click` / `Scroll Wheel` | Click header tabs or Settings badge, scroll tables and modals |
+| `:` / `Ctrl+P` | Open fuzzy Command Palette |
+| `?` / `F1` | Open live Keybindings & Help Overlay |
+| `C` | Toggle compact layout mode |
+| `Space` / `f` | Multi-select process (batch signal/renice) / Pin process or service to Dashboard |
+| `Ctrl+F` / `'` | Save current process filter / Cycle saved filters |
+| `Left Click` / `Double Click` / `Scroll Wheel` | Switch tabs, click column headers to sort, select/open rows, interact with & dismiss modals |
 | `F2` / `Shift+S` / `s` | Open / Close Settings Configuration Modal |
 | `E` | Export instant JSON telemetry snapshot (`puls_snapshot_<timestamp>.json`) |
 | `<` / `>` | Scrub Flight Recorder timeline in `--replay` mode (or switch boot in Logs tab) |

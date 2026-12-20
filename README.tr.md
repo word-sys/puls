@@ -65,7 +65,8 @@ PULS v0.10.1, **sıfır harici paket bağımlılığı** ile tamamen Rust standa
 ### 4. Çoklu Önyükleyici, Canlı `sysctl` ve Anlık Görüntüler
 *   **Önyükleyici ve Çekirdek `sysctl` Düzenleyici (Sekme 10)**: `Sol`/`Sağ` ile GRUB / `systemd-boot` / `/etc/kernel/cmdline` ve canlı `/proc/sys` çekirdek parametreleri (`/etc/sysctl.d/99-puls.conf` dosyasına atomik yazım) arasında geçiş yapın.
 *   **Anlık Görüntü Dışa Aktarma ve Uçuş Kaydedici**: Başsız JSON/Markdown anlık görüntüsü (`--snapshot [YOL]` veya arayüzde `E`) ve çevrimdışı JSONL telemetri kaydı/oynatımı (`--record` / `--replay`, `<`/`>` ile zaman çizelgesinde gezinme).
-*   **7 Dil ve 6 Tema**: Türkçe, English, Français, Deutsch, Español, Italiano, Русский (`L`/`l`), kalıcı Ayarlar penceresi (`F2`/`Shift+S` -> `~/.config/puls/config.ini`), 6 tema (`t`) ve tam SGR fare desteği.
+*   **7 Dil, Özel Temalar ve `NO_COLOR`**: Türkçe, English, Français, Deutsch, Español, Italiano, Русский (`L`/`l`), kalıcı Ayarlar penceresi (`F2`/`Shift+S` -> `~/.config/puls/config.ini`, `[puls]`, `[keybindings]`, `[filters]`, `[pins]` bölümleriyle), 6 yerleşik tema (`t`) + `~/.config/puls/themes/*.toml` özel temalar, `--no-color` / `NO_COLOR` ve kompakt mod (`--compact` / `C`, `80×24` altında otomatik, `40×12` altında uyarı).
+*   **Komut Paleti, Yardım ve Kullanılabilirlik**: Bulanık aramalı Komut Paleti (`:` / `Ctrl+P`), canlı tuş atamaları Yardım penceresi (`?` / `F1`), özelleştirilebilir tuşlar, tüm tablolarda tıklanabilir sütun sıralaması, fareyle satır seçme / çift tıklayıp açma / modal dışına tıklayıp kapatma, toplu sinyal/renice için çoklu süreç seçimi (`Space`), yapılandırılmış/regex süreç araması (`user:`, `port:`, `file:`, `re:`/`/.../`) ve kayıtlı filtreler (`Ctrl+F` / `'`), süreç denetçisinde CPU/RSS/G/Ç geçmiş kıvılcım grafikleri ve Dashboard sabitlenenler şeridi (`f`).
 
 ---
 
@@ -77,6 +78,11 @@ PULS v0.10.1, **sıfır harici paket bağımlılığı** ile tamamen Rust standa
 | `q` / `Esc` | PULS'tan çık (veya açık pencereyi kapat) |
 | `Tab` / `1`..`9`, `0`, `-`, `=`, `+` | Sekmeler arasında geçiş (`1`: Kontrol Paneli, `2`: İşlemler, `3`: CPU, `4`: Bellek, `5`: Diskler, `6`: Ağ, `7`: GPU, `8`: Sistem, `9`: Hizmetler, `0`: Günlükler, `-`: Yapılandırma, `=`: Konteynerler, `+`: Sensörler) |
 | `Sol Tıklama` / `Fare Tekerleği` | Sekmelere veya Ayarlar rozetine tıkla, tabloları ve pencereleri kaydır |
+| `:` / `Ctrl+P` | Komut Paletini aç |
+| `?` / `F1` | Canlı Tuş Atamaları ve Yardım penceresini aç |
+| `C` | Kompakt görünüm modunu aç/kapat |
+| `Space` / `f` | Toplu işlem için süreç seç / Süreç veya servisi Dashboard'a sabitle |
+| `Ctrl+F` / `'` | Mevcut süreç filtresini kaydet / Kayıtlı filtreler arasında geç |
 | `F2` / `Shift+S` / `s` | Ayarlar Yapılandırma Penceresini Aç / Kapat |
 | `E` | Anlık JSON telemetri görüntüsü kaydet (`puls_snapshot_<zaman>.json`) |
 | `<` / `>` | `--replay` modunda zaman çizelgesinde gezin (veya Günlükler sekmesinde önyükleme değiştir) |

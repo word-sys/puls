@@ -2,7 +2,7 @@ use super::*;
 
 pub(super) fn render_sensors_tab(
     f: &mut Frame,
-    state: &AppState,
+    state: &mut AppState,
     area: Rect,
     translator: &Translator,
     theme: &crate::ui::colors::ColorScheme,
@@ -173,6 +173,44 @@ pub(super) fn render_sensors_tab(
             _ => other_sensors.push(sensor),
         }
     }
+
+    let sen_sort = state.sensor_sort;
+    let sort_group = |group: &mut Vec<&crate::types::SensorInfo>| {
+        group.sort_by(|a, b| {
+            let cmp = match sen_sort.column {
+                1 => a
+                    .value
+                    .partial_cmp(&b.value)
+                    .unwrap_or(std::cmp::Ordering::Equal),
+                2 => a
+                    .max
+                    .unwrap_or(0.0)
+                    .partial_cmp(&b.max.unwrap_or(0.0))
+                    .unwrap_or(std::cmp::Ordering::Equal),
+                3 => a
+                    .limit
+                    .or(a.critical)
+                    .unwrap_or(0.0)
+                    .partial_cmp(&b.limit.or(b.critical).unwrap_or(0.0))
+                    .unwrap_or(std::cmp::Ordering::Equal),
+                _ => a
+                    .label
+                    .to_ascii_lowercase()
+                    .cmp(&b.label.to_ascii_lowercase()),
+            };
+            if sen_sort.ascending {
+                cmp
+            } else {
+                cmp.reverse()
+            }
+        });
+    };
+    sort_group(&mut temp_sensors);
+    sort_group(&mut fan_sensors);
+    sort_group(&mut voltage_sensors);
+    sort_group(&mut power_sensors);
+    sort_group(&mut current_sensors);
+    sort_group(&mut other_sensors);
 
     let mut rows: Vec<Row> = Vec::new();
 
@@ -412,44 +450,63 @@ pub(super) fn render_sensors_tab(
     }
 
     let count = sensors.len();
-    let headers: Vec<Cell> = vec![
-        Cell::from(translator.t("sensors.sensor")),
-        Cell::from(translator.t("sensors.value")),
-        Cell::from(translator.t("sensors.max_seen")),
-        Cell::from(translator.t("sensors.limit")),
-        Cell::from(translator.t("header.status")),
+    let sen_widths = [
+        Constraint::Percentage(34),
+        Constraint::Percentage(14),
+        Constraint::Percentage(14),
+        Constraint::Percentage(14),
+        Constraint::Percentage(24),
     ];
+    let headers: Vec<Cell> = [
+        translator.t("sensors.sensor"),
+        translator.t("sensors.value"),
+        translator.t("sensors.max_seen"),
+        translator.t("sensors.limit"),
+        translator.t("header.status"),
+    ]
+    .iter()
+    .enumerate()
+    .map(|(i, label)| {
+        Cell::from(sort_header(
+            label,
+            sen_sort.column as usize == i,
+            sen_sort.ascending,
+        ))
+    })
+    .collect();
 
-    let table = Table::new(
-        rows,
-        [
-            Constraint::Percentage(34),
-            Constraint::Percentage(14),
-            Constraint::Percentage(14),
-            Constraint::Percentage(14),
-            Constraint::Percentage(24),
-        ],
-    )
-    .header(
-        Row::new(headers)
-            .style(
-                Style::default()
-                    .fg(theme.primary)
-                    .add_modifier(Modifier::BOLD),
-            )
-            .bottom_margin(1),
-    )
-    .block(
-        Block::default()
-            .title(format!(
-                " {} ({}) ",
-                translator.t("title.hardware_sensors"),
-                count
-            ))
-            .borders(Borders::ALL)
-            .border_type(crate::term::widgets::BorderType::Rounded)
-            .border_style(Style::default().fg(theme.border)),
-    );
+    let table = Table::new(rows, sen_widths)
+        .header(
+            Row::new(headers)
+                .style(
+                    Style::default()
+                        .fg(theme.primary)
+                        .add_modifier(Modifier::BOLD),
+                )
+                .bottom_margin(1),
+        )
+        .block(
+            Block::default()
+                .title(format!(
+                    " {} ({}) ",
+                    translator.t("title.hardware_sensors"),
+                    count
+                ))
+                .borders(Borders::ALL)
+                .border_type(crate::term::widgets::BorderType::Rounded)
+                .border_style(Style::default().fg(theme.border)),
+        );
 
     f.render_widget(table, sensors_area);
+    record_table_hit(
+        &mut state.ui_hit_map,
+        12,
+        0,
+        sensors_area,
+        &sen_widths,
+        0,
+        1,
+        0,
+        0,
+    );
 }
