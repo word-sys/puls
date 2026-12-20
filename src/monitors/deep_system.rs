@@ -414,8 +414,7 @@ impl DeepSystemMonitor {
 
     pub fn collect_power_deep(&mut self, processes: &[ProcessInfo]) -> PowerDeepSnapshot {
         let now = Instant::now();
-        let mut domains = Vec::new();
-        let mut pkg_watts = None;
+        let mut raw_domains = Vec::new();
         let rapl_root = Path::new("/sys/class/powercap");
         if let Ok(entries) = fs::read_dir(rapl_root) {
             for entry in entries.flatten() {
@@ -437,25 +436,23 @@ impl DeepSystemMonitor {
                     let dt = now.duration_since(*prev_t).as_secs_f64();
                     if dt > 0.1 && uj >= *prev_uj {
                         let w = (uj - *prev_uj) as f64 / 1_000_000.0 / dt;
-                        if name.starts_with("package") && pkg_watts.is_none() {
-                            pkg_watts = Some(w);
-                        }
-                        domains.push((name, w));
+                        raw_domains.push((dir_name.clone(), name, w));
                     }
                 }
                 self.prev_rapl.insert(dir_name, (uj, now));
             }
         }
-        if !domains.is_empty() {
-            domains.sort_by(|a, b| a.0.cmp(&b.0));
-            self.last_rapl_domains = domains.clone();
+        let domains = if !raw_domains.is_empty() {
+            let deduped = dedup_rapl_domains(raw_domains);
+            self.last_rapl_domains = deduped.clone();
+            deduped
         } else {
-            domains = self.last_rapl_domains.clone();
-            pkg_watts = domains
-                .iter()
-                .find(|(n, _)| n.starts_with("package"))
-                .map(|(_, w)| *w);
-        }
+            self.last_rapl_domains.clone()
+        };
+        let pkg_watts = domains
+            .iter()
+            .find(|(n, _)| n.starts_with("package"))
+            .map(|(_, w)| *w);
         let rapl_watts = pkg_watts.or_else(|| domains.first().map(|(_, w)| *w));
         let proc_energy = estimate_proc_energy(processes, rapl_watts);
 
@@ -1686,6 +1683,27 @@ pub fn parse_crontab_lines(source: &str, content: &str) -> Vec<CronEntry> {
     out
 }
 
+pub fn dedup_rapl_domains(mut raw: Vec<(String, String, f64)>) -> Vec<(String, f64)> {
+    raw.sort_by(|a, b| {
+        let a_mmio = a.0.contains("mmio");
+        let b_mmio = b.0.contains("mmio");
+        a_mmio.cmp(&b_mmio).then_with(|| a.0.cmp(&b.0))
+    });
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for (_, name, watts) in raw {
+        if seen.insert(name.clone()) {
+            out.push((name, watts));
+        }
+    }
+    out.sort_by(|a, b| {
+        let a_pkg = a.0.starts_with("package");
+        let b_pkg = b.0.starts_with("package");
+        b_pkg.cmp(&a_pkg).then_with(|| a.0.cmp(&b.0))
+    });
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1887,5 +1905,34 @@ mod tests {
         let cron = parse_crontab_lines("/etc/crontab", CRONTAB);
         assert_eq!(cron.len(), 2);
         assert_eq!(cron[0].user, "root");
+    }
+
+    #[test]
+    fn test_dedup_rapl_domains_prefers_msr_over_mmio() {
+        let raw = vec![
+            (
+                "intel-rapl-mmio:0".to_string(),
+                "package-0".to_string(),
+                4.5,
+            ),
+            ("intel-rapl:0:1".to_string(), "uncore".to_string(), 0.02),
+            ("intel-rapl:0".to_string(), "package-0".to_string(), 4.31),
+            ("intel-rapl:0:0".to_string(), "core".to_string(), 0.58),
+        ];
+        let deduped = dedup_rapl_domains(raw);
+        assert_eq!(deduped.len(), 3);
+        assert_eq!(deduped[0], ("package-0".to_string(), 4.31));
+        assert_eq!(deduped[1], ("core".to_string(), 0.58));
+        assert_eq!(deduped[2], ("uncore".to_string(), 0.02));
+
+        let mmio_only = vec![(
+            "intel-rapl-mmio:0".to_string(),
+            "package-0".to_string(),
+            5.0,
+        )];
+        assert_eq!(
+            dedup_rapl_domains(mmio_only),
+            vec![("package-0".to_string(), 5.0)]
+        );
     }
 }
