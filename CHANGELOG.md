@@ -4,38 +4,28 @@ All notable changes to this project will be documented in this file
 
 ## [v0.11.0] - 2026-12-26
 
-### Terminal-Native Background
-- Defaulted buffer cell background to `Color::Reset` across rendering, clears, and gauge tracks so PULS preserves your terminal's native background and opacity
-- Added `transparent_background` toggle in Settings (`F2`) and `config.ini` so the Light theme can opt out of its solid canvas
+### Added
+- **Command Palette, Help Overlay & Custom Keybindings**: Added fuzzy Command Palette (`:` / `Ctrl+P`), live keymap Help Overlay (`?` / `F1`), customizable `[keybindings]` in `config.ini`, clickable column sorting, and modal mouse interaction
+- **Process Filtering, Multi-Select & Per-Process History**: Added multi-select (`Space`) batch signal and renice actions, regex and structured process filters (`user:`, `port:`, `file:`, `re:`) with saved filters, and per-process CPU/RSS history sparklines
+- **Dashboard Pins, Compact Mode, Custom Themes & `NO_COLOR`**: Added pinned processes strip (`f`) on the Dashboard, narrow-terminal compact mode (`C`), custom user themes (`~/.config/puls/themes/*.toml`), `transparent_background` toggle in Settings (`F2`), and `NO_COLOR` support
+- **Threshold Alerts, Anomaly Detection & Watch Mode**: Added `[alerts]` INI threshold rules with cooldown, alert banner and history modal (`A` / `x`), `notify-send` / `log_file` / `on_alert_cmd` actions (command hook blocked in `--safe`), CPU/RSS spike anomalies, OOM-kill detector, monotonic RSS leak suspects, OLS disk-full ETA predictor, and headless `--watch` mode (exit `0` clean, `2` alerts fired)
+- **Prometheus Exporter, JSON Streaming & Flight Recorder Controls**: Added built-in Prometheus exporter (`--prometheus <ADDR>` serving `/metrics` and `/health`), `--json-stream` NDJSON (`--stream-count`), rotating size-capped flight recorder (`--record-interval`, `--record-max-mb`, `--record-rotations`), and offline replay controls (`Space`, `[`/`]`, `n`/`N`, `m`, `X`, `--export-csv` with `--from`/`--to`)
+- **Snapshot Diff & Health Reports**: Added snapshot comparison (`--diff A B`) and Markdown system health report generation (`--report [PATH]`)
+- **Cgroup v2 Tab & Deeper System Coverage**: Added dedicated cgroup v2 tab (`\`), Disks subtabs (`SMART & Health`, `Pools & Mount Audit`), Network subtabs (per-interface RX/TX sparklines, DNS/routes/gateway latency, per-process bandwidth and connection rate), System subtabs (`Kernel & dmesg` with taint flags, modules, and `f` filter; `Security & Firewall` with SELinux/AppArmor, auth events, port audit, and read-only nftables/iptables counters), Services `Calendar & Cron`, Containers `VMs & Guests` & read-only `Kubernetes Node`, and Sensors `Power & Wake-ups`
+- **Safe Administration, Audit Log, Undo & Dry-Run Mode**: Added confirmation modals with impact summaries for destructive actions, append-only audit log (`~/.local/state/puls/actions.log`), in-session undo for `sysctl` and `renice` (`Ctrl+Z` / `Z`), bootloader backups with one-key rollback (`R` on Config tab), global simulation mode (`--dry-run` / F2 Settings), and in-place `sudo` re-exec prompt
+- **Shell Completions, Man Page & Packaging Recipes**: Added `--completions <bash|zsh|fish>`, zero-crate build-time `puls.1` man page (`build.rs`), and packaging recipes (`packaging/{aur,rpm,nix,homebrew}`)
 
-### Code Health & Stability
-- Split UI (`src/ui/*`), input handling (`src/input/*`, ordered `key_handlers/*`), and translations (`src/language/*`) into focused modules
-- Enforced zero comments/docstrings across `src/`, poison-tolerant `lock_safe()` mutexes, JSON nesting depth limits, fixture/fuzz parser tests, and CI checks (`fmt`, `clippy -D warnings`, `test`, release build)
+### Changed
+- **Terminal-Native Background**: Defaulted buffer cell background to `Color::Reset` across rendering, clears, and gauge tracks so PULS preserves the terminal's native background and opacity
+- **Unified Multi-GPU Telemetry (NVIDIA, Intel, AMD)**: Added unified GPU layout and multi-GPU switcher (`Left`/`Right`), cached `pci.ids` names, runtime-PM `D3cold` awareness, dynamic NVML + `nvidia-smi` (`pmon` attribution, power-spike guard), Intel `i915`/`xe` (`rc6`/idle residency, RAPL `uncore` power, throttle flags), and AMD (label-based hwmon temps, GTT/visible VRAM, DPM profile, core voltage, `pwm1_max`)
+- **Rendering & Collector Performance**: Replaced `BufferCell.symbol: String` with inline `Copy` `CellSymbol` (4-byte UTF-8 buffer), gated collectors per visible tab/subtab, added focus-aware adaptive refresh (`\x1b[?1004h`), static DMI/mount caching, and footer self-overhead readout (`PULS: CPU% / RSS`)
+- **Modular Architecture & Code Health**: Split UI (`src/ui/*`), input handling (`src/input/*`, ordered `key_handlers/*`), and translations (`src/language/*`) into focused modules, enforced poison-tolerant `lock_safe()` mutexes, JSON nesting depth limits, fixture/fuzz parser tests, and CI checks (`fmt`, `clippy -D warnings`, `test`, release build)
+- **Signed Release Pipeline & Documentation**: Switched release workflow to AppImage-free signed static musl archives with `SHA256SUMS.txt` and GPG/cosign signing, and refreshed all 7 README files
 
-### GPU Data Improvements (NVIDIA, Intel, AMD)
-- Changed `GpuInfo.temperature` to `Option<u32>` (`N/A` when sensorless), renamed `vram_temp` to `junction_temp`, added cached `pci.ids` names, runtime-PM `D3cold` awareness, and unified multi-GPU UI switcher (`Left`/`Right`)
-- Expanded dynamic NVML + `nvidia-smi` (`pmon` attribution, power-spike guard), Intel `i915`/`xe` (`rc6`/idle residency, RAPL `uncore` power, throttle flags), and AMD (label-based hwmon temps, GTT/visible VRAM, DPM profile, core voltage, `pwm1_max`)
-
-### Performance
-- Replaced `BufferCell.symbol: String` with inline `Copy` `CellSymbol` (4-byte UTF-8 inline buffer), gated collectors per visible tab/subtab, added focus-aware adaptive refresh (`\x1b[?1004h`), static DMI/mount caching, and footer self-overhead readout (`PULS: CPU% / RSS`)
-
-### Usability Features
-- Added fuzzy Command Palette (`:` / `Ctrl+P`), live keymap Help Overlay (`?` / `F1`), customizable `[keybindings]`, clickable column sorting and modal mouse interaction, multi-select (`Space`) batch signal/renice, regex/structured process filters (`user:`, `port:`, `file:`, `re:`) with saved filters, per-process history sparklines, Dashboard pinned strip (`f`), compact mode (`C`), custom themes (`~/.config/puls/themes/*.toml`), and `NO_COLOR` support
-
-### Alerts & Automation
-- Added `[alerts]` INI threshold rules with cooldown, alert banner and history modal (`A` / `x`), `notify-send` / `log_file` / `on_alert_cmd` actions (command hook blocked in `--safe`), CPU/RSS spike anomalies, OOM-kill detector, monotonic RSS leak suspects, OLS disk-full ETA predictor, and headless `--watch` mode (exit `0` clean, `2` alerts fired)
-
-### Observability & Export
-- Added built-in Prometheus exporter (`--prometheus <ADDR>` serving `/metrics` and `/health`), `--json-stream` NDJSON (`--stream-count`), rotating size-capped flight recorder (`--record-interval`, `--record-max-mb`, `--record-rotations`), offline replay controls (`Space`, `[`/`]`, `n`/`N`, `m`, `X` / `--export-csv` with `--from`/`--to`), snapshot diff (`--diff A B`), and Markdown health report (`--report [PATH]`)
-
-### Deeper System Coverage
-- Added dedicated cgroup v2 tab (`\`), Disks subtabs (`SMART & Health`, `Pools & Mount Audit`), Network subtabs (per-interface RX/TX sparklines, DNS/routes/gateway latency, per-process bandwidth & connection rate), System subtabs (`Kernel & dmesg` with taint flags, modules, `f` filter; `Security & Firewall` with SELinux/AppArmor, auth events, port audit, read-only nftables/iptables counters), Services `Calendar & Cron`, Containers `VMs & Guests` & read-only `Kubernetes Node`, and Sensors `Power & Wake-ups` with deduplicated RAPL MSR/MMIO domains
-
-### Safe Administration
-- Added confirmation modals with impact summaries for all destructive actions, audit log (`~/.local/state/puls/actions.log`), in-session undo for `sysctl` and `renice` (`Ctrl+Z` / `Z`), bootloader backups with one-key rollback (`R` on Config tab), global simulation mode (`--dry-run` / F2 Settings), and in-place `sudo` re-exec prompt
-
-### Distribution & Docs
-- Added `--completions <bash|zsh|fish>`, zero-crate build-time `puls.1` man page (`build.rs`), packaging recipes (`packaging/{aur,rpm,nix,homebrew}`), signed static musl release workflow (AppImage-free, SHA256 checksums + GPG/cosign signing), RTL/wide-char width handling and buffer clipping tests, and refreshed all 7 READMEs
+### Fixed
+- **Sensorless GPU Temperatures**: Changed `GpuInfo.temperature` to `Option<u32>` so GPUs without thermal sensors display `N/A` instead of `0°C`, and renamed `vram_temp` to `junction_temp`
+- **Duplicate Subtab Bars & RAPL Domains**: Removed duplicate subtab headers in Disks, Containers, and Sensors tabs, and deduplicated RAPL MSR/MMIO `package-0` domains
+- **Wide-Character & RTL Buffer Handling**: Fixed Unicode display width calculation and terminal buffer clipping for wide and RTL characters
 
 ## [v0.10.1] - 2026-12-18
 
