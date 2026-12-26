@@ -51,4 +51,4 @@ install -d %{buildroot}%{_datadir}/fish/vendor_completions.d
 
 %changelog
 * Sat Dec 26 2026 word-sys <baringuzeldemir@gmail.com> - 0.11.0-1
-- Release v0.11.0 with Phases 0-8 complete
+- Release v0.11.0 with terminal-native background, expanded GPU/system/cgroup telemetry, alerts, observability exports, safe administration, shell completions, and man page
