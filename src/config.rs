@@ -36,6 +36,7 @@ pub struct Cli {
     pub record: Option<String>,
     pub replay: Option<String>,
     pub dry_run: bool,
+    pub completions: Option<String>,
 }
 
 impl Cli {
@@ -74,6 +75,7 @@ impl Cli {
             record: None,
             replay: None,
             dry_run: false,
+            completions: None,
         };
 
         let args: Vec<String> = std::env::args().collect();
@@ -127,6 +129,7 @@ impl Cli {
                     println!("  --to <TS>            Filter --export-csv end unix timestamp");
                     println!("  --diff <A> <B>       Print human-readable diff between two snapshot JSON files");
                     println!("  --report [PATH]      Generate Markdown health report with suggested fixes");
+                    println!("  --completions <SHELL> Generate shell completions (bash, zsh, fish) and exit");
                     println!("  -h, --help           Print help information");
                     std::process::exit(0);
                 }
@@ -305,6 +308,12 @@ impl Cli {
                     if i + 1 < args.len() {
                         i += 1;
                         cli.replay = Some(args[i].clone());
+                    }
+                }
+                "--completions" => {
+                    if i + 1 < args.len() {
+                        i += 1;
+                        cli.completions = Some(args[i].clone());
                     }
                 }
                 other if other.starts_with('-') && !other.starts_with("--") => {

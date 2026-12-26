@@ -21,11 +21,13 @@ jobs:
             tar_arch: x86_64-linux-musl
             packages: musl-tools debhelper dpkg-dev
             linker: ""
+            native: true
           - target: aarch64-unknown-linux-musl
             deb_arch: arm64
             tar_arch: aarch64-linux-musl
             packages: musl-tools gcc-aarch64-linux-gnu debhelper dpkg-dev
             linker: "aarch64-linux-gnu-gcc"
+            native: false
 
     steps:
       - name: Checkout source
@@ -41,21 +43,35 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ${{ matrix.packages }}
 
-      - name: Build static MUSL binary
+      - name: Build static MUSL binary and man page
         run: |
+          mkdir -p dist/man dist/completions
+          export PULS_MAN_OUT_DIR="${PWD}/dist/man"
           if [ -n "${{ matrix.linker }}" ]; then
             export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER="${{ matrix.linker }}"
           fi
           cargo build --release --target ${{ matrix.target }}
 
-      - name: Package tar.gz archive
+      - name: Generate shell completions
+        if: ${{ matrix.native }}
+        run: |
+          ./target/${{ matrix.target }}/release/puls --completions bash > dist/completions/puls.bash
+          ./target/${{ matrix.target }}/release/puls --completions zsh > dist/completions/_puls
+          ./target/${{ matrix.target }}/release/puls --completions fish > dist/completions/puls.fish
+
+      - name: Package static tar.gz archive (AppImage-free)
         run: |
           VERSION=${GITHUB_REF_NAME#v}
-          mkdir -p dist
           cp target/${{ matrix.target }}/release/puls dist/puls
-          tar -czf dist/puls-${VERSION}-${{ matrix.tar_arch }}.tar.gz \
-            -C dist puls \
-            -C ${{ github.workspace }} README.md README.tr.md README.fr.md README.de.md README.es.md README.it.md README.ru.md LICENSE
+          if [ -d dist/completions ] && [ -f dist/completions/puls.bash ]; then
+            tar -czf dist/puls-${VERSION}-${{ matrix.tar_arch }}.tar.gz \
+              -C dist puls man/puls.1 completions/puls.bash completions/_puls completions/puls.fish \
+              -C ${{ github.workspace }} README.md README.tr.md README.fr.md README.de.md README.es.md README.it.md README.ru.md LICENSE
+          else
+            tar -czf dist/puls-${VERSION}-${{ matrix.tar_arch }}.tar.gz \
+              -C dist puls man/puls.1 \
+              -C ${{ github.workspace }} README.md README.tr.md README.fr.md README.de.md README.es.md README.it.md README.ru.md LICENSE
+          fi
           rm dist/puls
 
       - name: Build Debian packages
@@ -80,11 +96,16 @@ jobs:
             dist/*.deb
             dist/*.buildinfo
             dist/*.changes
+            dist/man/puls.1
+            dist/completions/*
 
   release:
     name: Publish Release
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
 
     steps:
       - name: Checkout source
@@ -99,8 +120,29 @@ jobs:
       - name: Generate SHA256 Checksums
         run: |
           cd release-assets
-          sha256sum * > SHA256SUMS.txt
+          find . -maxdepth 2 -type f ! -name 'SHA256SUMS.txt*' | sort | xargs sha256sum > SHA256SUMS.txt
           cat SHA256SUMS.txt
+
+      - name: GPG Sign Checksums (when configured)
+        if: ${{ env.GPG_PRIVATE_KEY != '' }}
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          echo "${GPG_PRIVATE_KEY}" | gpg --batch --import
+          gpg --batch --yes --passphrase "${GPG_PASSPHRASE}" --armor --detach-sign -o release-assets/SHA256SUMS.txt.asc release-assets/SHA256SUMS.txt
+
+      - name: Install Cosign for keyless signing
+        uses: sigstore/cosign-installer@v3
+        continue-on-error: true
+
+      - name: Keyless Cosign Sign Checksums
+        continue-on-error: true
+        run: |
+          cosign sign-blob --yes \
+            --output-signature release-assets/SHA256SUMS.txt.sig \
+            --output-certificate release-assets/SHA256SUMS.txt.pem \
+            release-assets/SHA256SUMS.txt
 
       - name: Extract Release Notes from CHANGELOG.md
         run: |
@@ -118,6 +160,13 @@ jobs:
         with:
           name: "PULS ${{ github.ref_name }}"
           body_path: release_notes.md
-          files: release-assets/*
+          files: |
+            release-assets/*.tar.gz
+            release-assets/*.deb
+            release-assets/*.buildinfo
+            release-assets/*.changes
+            release-assets/SHA256SUMS.txt*
+            release-assets/man/puls.1
+            release-assets/completions/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

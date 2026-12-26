@@ -2,6 +2,41 @@
 
 All notable changes to this project will be documented in this file
 
+## [v0.11.0] - 2026-12-26
+
+### Phase 0 - Terminal-Native Background
+- Defaulted buffer cell background to `Color::Reset` across rendering, clears, and gauge tracks so PULS preserves your terminal's native background and opacity
+- Added `transparent_background` toggle in Settings (`F2`) and `config.ini` so the Light theme can opt out of its solid canvas
+
+### Phase 1 - Code Health & Stability
+- Split UI (`src/ui/*`), input handling (`src/input/*`, ordered `key_handlers/*`), and translations (`src/language/*`) into focused modules
+- Enforced zero comments/docstrings across `src/`, poison-tolerant `lock_safe()` mutexes, JSON nesting depth limits, fixture/fuzz parser tests, and CI checks (`fmt`, `clippy -D warnings`, `test`, release build)
+
+### Phase 2A - GPU Data Improvements (NVIDIA, Intel, AMD)
+- Changed `GpuInfo.temperature` to `Option<u32>` (`N/A` when sensorless), renamed `vram_temp` to `junction_temp`, added cached `pci.ids` names, runtime-PM `D3cold` awareness, and unified multi-GPU UI switcher (`Left`/`Right`)
+- Expanded dynamic NVML + `nvidia-smi` (`pmon` attribution, power-spike guard), Intel `i915`/`xe` (`rc6`/idle residency, RAPL `uncore` power, throttle flags), and AMD (label-based hwmon temps, GTT/visible VRAM, DPM profile, core voltage, `pwm1_max`)
+
+### Phase 2B - Performance
+- Replaced `BufferCell.symbol: String` with inline `Copy` `CellSymbol` (4-byte UTF-8 inline buffer), gated collectors per visible tab/subtab, added focus-aware adaptive refresh (`\x1b[?1004h`), static DMI/mount caching, and footer self-overhead readout (`PULS: CPU% / RSS`)
+
+### Phase 3 - Usability Features
+- Added fuzzy Command Palette (`:` / `Ctrl+P`), live keymap Help Overlay (`?` / `F1`), customizable `[keybindings]`, clickable column sorting and modal mouse interaction, multi-select (`Space`) batch signal/renice, regex/structured process filters (`user:`, `port:`, `file:`, `re:`) with saved filters, per-process history sparklines, Dashboard pinned strip (`f`), compact mode (`C`), custom themes (`~/.config/puls/themes/*.toml`), and `NO_COLOR` support
+
+### Phase 4 - Alerts & Automation
+- Added `[alerts]` INI threshold rules with cooldown, alert banner and history modal (`A` / `x`), `notify-send` / `log_file` / `on_alert_cmd` actions (command hook blocked in `--safe`), CPU/RSS spike anomalies, OOM-kill detector, monotonic RSS leak suspects, OLS disk-full ETA predictor, and headless `--watch` mode (exit `0` clean, `2` alerts fired)
+
+### Phase 5 - Observability & Export
+- Added built-in Prometheus exporter (`--prometheus <ADDR>` serving `/metrics` and `/health`), `--json-stream` NDJSON (`--stream-count`), rotating size-capped flight recorder (`--record-interval`, `--record-max-mb`, `--record-rotations`), offline replay controls (`Space`, `[`/`]`, `n`/`N`, `m`, `X` / `--export-csv` with `--from`/`--to`), snapshot diff (`--diff A B`), and Markdown health report (`--report [PATH]`)
+
+### Phase 6 - Deeper System Coverage
+- Added dedicated cgroup v2 tab (`\`), Disks subtabs (`SMART & Health`, `Pools & Mount Audit`), Network subtabs (per-interface RX/TX sparklines, DNS/routes/gateway latency, per-process bandwidth & connection rate), System subtabs (`Kernel & dmesg` with taint flags, modules, `f` filter; `Security & Firewall` with SELinux/AppArmor, auth events, port audit, read-only nftables/iptables counters), Services `Calendar & Cron`, Containers `VMs & Guests` & read-only `Kubernetes Node`, and Sensors `Power & Wake-ups` with deduplicated RAPL MSR/MMIO domains
+
+### Phase 7 - Safe Administration
+- Added confirmation modals with impact summaries for all destructive actions, audit log (`~/.local/state/puls/actions.log`), in-session undo for `sysctl` and `renice` (`Ctrl+Z` / `Z`), bootloader backups with one-key rollback (`R` on Config tab), global simulation mode (`--dry-run` / F2 Settings), and in-place `sudo` re-exec prompt
+
+### Phase 8 - Distribution & Docs
+- Added `--completions <bash|zsh|fish>`, zero-crate build-time `puls.1` man page (`build.rs`), packaging recipes (`packaging/{aur,rpm,nix,homebrew}`), signed static musl release workflow (AppImage-free, SHA256 checksums + GPG/cosign signing), RTL/wide-char width handling and buffer clipping tests, and refreshed all 7 READMEs
+
 ## [v0.10.1] - 2026-12-18
 
 ### Changed

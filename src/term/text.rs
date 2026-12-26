@@ -17,9 +17,23 @@ pub fn char_width(ch: char) -> usize {
     }
 
     if (0x0300..=0x036F).contains(&cp)
+        || (0x0591..=0x05BD).contains(&cp)
+        || cp == 0x05BF
+        || cp == 0x05C1
+        || cp == 0x05C2
+        || cp == 0x05C4
+        || cp == 0x05C5
+        || cp == 0x05C7
+        || (0x0610..=0x061A).contains(&cp)
+        || (0x064B..=0x065F).contains(&cp)
+        || cp == 0x0670
         || (0x1AB0..=0x1AFF).contains(&cp)
         || (0x1DC0..=0x1DFF).contains(&cp)
+        || (0x200B..=0x200F).contains(&cp)
+        || (0x202A..=0x202E).contains(&cp)
+        || (0x2066..=0x2069).contains(&cp)
         || (0x20D0..=0x20FF).contains(&cp)
+        || (0xFE00..=0xFE0F).contains(&cp)
         || (0xFE20..=0xFE2F).contains(&cp)
     {
         return 0;
@@ -161,5 +175,40 @@ impl<'a> From<Line<'a>> for Text<'a> {
 impl<'a> From<Vec<Line<'a>>> for Text<'a> {
     fn from(lines: Vec<Line<'a>>) -> Self {
         Self { lines }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_ascii_cyrillic_and_combining_widths() {
+        assert_eq!(str_width("PULS"), 4);
+        assert_eq!(str_width("Привет"), 6);
+        assert_eq!(str_width("e\u{0301}"), 1);
+        assert_eq!(str_width("a\u{0300}\u{0327}"), 1);
+    }
+
+    #[test]
+    fn test_wide_cjk_hangul_fullwidth_and_emoji_widths() {
+        assert_eq!(str_width("日本語"), 6);
+        assert_eq!(str_width("한글"), 4);
+        assert_eq!(str_width("ＡＢ"), 4);
+        assert_eq!(str_width("🚀"), 2);
+        assert_eq!(str_width("CPU: 日本語"), 11);
+    }
+
+    #[test]
+    fn test_rtl_hebrew_arabic_and_bidi_control_widths() {
+        assert_eq!(str_width("שלום"), 4);
+        assert_eq!(str_width("ש\u{05B8}לו\u{05B9}ם"), 4);
+        assert_eq!(str_width("مرحبا"), 5);
+        assert_eq!(str_width("مَرْحَبًا"), 5);
+        assert_eq!(char_width('\u{200F}'), 0);
+        assert_eq!(char_width('\u{200E}'), 0);
+        assert_eq!(char_width('\u{202B}'), 0);
+        assert_eq!(char_width('\u{202C}'), 0);
+        assert_eq!(str_width("\u{202B}שלום\u{202C}"), 4);
     }
 }

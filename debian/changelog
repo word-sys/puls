@@ -1,3 +1,17 @@
+puls (0.11.0) unstable; urgency=medium
+
+  * Preserved terminal-native background by default (Color::Reset) with opt-in transparent_background setting
+  * Expanded NVIDIA, Intel (i915/xe), and AMD GPU telemetry with unified layout, pci.ids names, runtime-PM D3cold awareness, and per-PID VRAM/GTT attribution
+  * Replaced BufferCell symbol String with inline Copy CellSymbol, gated collection per tab/subtab, added adaptive refresh and footer self-overhead readout
+  * Added Command Palette (: / Ctrl+P), live Help Overlay (?), customizable keybindings, mouse column sorting, multi-select batch actions, regex/structured process filter, per-process history sparklines, Dashboard pins, compact mode, custom themes, and NO_COLOR
+  * Added threshold alert rules, alert banner/history modal, desktop notifications/logs/hooks, spike/OOM/leak anomaly detectors, disk-full ETA predictor, and headless --watch mode
+  * Added Prometheus /metrics exporter, --json-stream NDJSON, rotating flight recorder, replay speed/alert-jump/CSV export, --diff, and Markdown --report
+  * Added cgroup v2 tab (\), SMART/pools/mount audit, DNS/routes/gateway latency & per-process bandwidth, kernel taint/modules/dmesg filter, security & read-only firewall view, cron/timer calendar, VM/K8s read-only views, and deduplicated RAPL power/wake-up counters
+  * Added impact-summary confirmation modals, actions.log audit trail, Ctrl+Z/Z undo for sysctl and renice, bootloader backups with one-key rollback (R), --dry-run simulation mode, and in-place sudo re-exec prompt
+  * Added --completions (bash/zsh/fish), zero-crate build-time puls.1 man page, AUR/RPM/Nix/Homebrew packaging recipes, signed release checksums, and RTL/wide-char width tests
+
+ -- word-sys <baringuzeldemir@gmail.com>  Sat, 26 Dec 2026 21:35:00 +0300
+
 puls (0.10.1) buster; urgency=medium
 
   * Split application lifecycle, input handling, key handlers, mouse handling, navigation, settings, UI, and language resources into focused source modules

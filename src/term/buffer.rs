@@ -532,4 +532,21 @@ mod tests {
         assert!(!out.contains("\x1b[9"));
         assert!(!out.contains("\x1b[10"));
     }
+
+    #[test]
+    fn test_buffer_wide_and_rtl_char_clipping() {
+        let area = Rect::new(0, 0, 6, 2);
+        let mut buf = Buffer::empty(area);
+        let end_x = buf.set_stringn(0, 0, "A日本", 4, Style::default());
+        assert_eq!(end_x, 3);
+        assert_eq!(buf.get_mut(0, 0).unwrap().symbol, "A");
+        assert_eq!(buf.get_mut(1, 0).unwrap().symbol, "日");
+        assert!(buf.get_mut(2, 0).unwrap().skip);
+        assert_eq!(buf.get_mut(3, 0).unwrap().symbol, " ");
+
+        let rtl_end = buf.set_stringn(0, 1, "\u{202B}مَرْحَبًا\u{202C}", 6, Style::default());
+        assert_eq!(rtl_end, 5);
+        assert_eq!(buf.get_mut(0, 1).unwrap().symbol, "م");
+        assert_eq!(buf.get_mut(4, 1).unwrap().symbol, "ا");
+    }
 }

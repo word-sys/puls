@@ -1,6 +1,7 @@
 use crate::utils::LockExt;
 mod admin;
 mod alerts;
+mod completions;
 mod config;
 mod error_logger;
 mod filter;
@@ -48,6 +49,18 @@ use crate::input::*;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
+    if let Some(ref shell) = cli.completions {
+        match completions::generate_completions(shell) {
+            Ok(script) => {
+                print!("{}", script);
+                return Ok(());
+            }
+            Err(err) => {
+                eprintln!("{}", err);
+                std::process::exit(1);
+            }
+        }
+    }
     init_logging(cli.verbose)?;
     if let Some(snapshot_target) = cli.snapshot.clone() {
         let config = AppConfig::from(cli);
@@ -358,5 +371,17 @@ mod tests {
 
         assert!(handle.join().unwrap());
         assert!(start.elapsed() < Duration::from_secs(1));
+    }
+
+    #[test]
+    fn test_generated_man_page_is_valid() {
+        let man = include_str!(concat!(env!("OUT_DIR"), "/puls.1"));
+        assert!(man.contains(".TH PULS 1"));
+        assert!(man.contains(env!("CARGO_PKG_VERSION")));
+        assert!(man.contains("\\-\\-completions"));
+        assert!(man.contains("\\-\\-dry\\-run"));
+        assert!(man.contains("\\-\\-prometheus"));
+        assert!(man.contains("\\-\\-watch"));
+        assert!(man.contains(".SH KEYBINDINGS"));
     }
 }

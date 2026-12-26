@@ -1,0 +1,37 @@
+pkgname=puls
+pkgver=0.11.0
+pkgrel=1
+pkgdesc="Zero-dependency unified Linux system monitor and administration tool"
+arch=('x86_64' 'aarch64')
+url="https://github.com/word-sys/puls"
+license=('GPL-3.0-only')
+makedepends=('cargo')
+source=("$pkgname-$pkgver.tar.gz::https://github.com/word-sys/puls/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+    cd "$pkgname-$pkgver"
+    export PULS_MAN_OUT_DIR="$srcdir/man"
+    cargo build --release --locked
+}
+
+check() {
+    cd "$pkgname-$pkgver"
+    cargo test --locked
+}
+
+package() {
+    cd "$pkgname-$pkgver"
+    install -Dm755 "target/release/puls" "$pkgdir/usr/bin/puls"
+    install -Dm644 "puls.desktop" "$pkgdir/usr/share/applications/puls.desktop"
+    install -Dm644 "puls_icon.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/puls.svg"
+    install -Dm644 "$srcdir/man/puls.1" "$pkgdir/usr/share/man/man1/puls.1"
+    install -Dm644 "LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+
+    install -d "$pkgdir/usr/share/bash-completion/completions" \
+               "$pkgdir/usr/share/zsh/site-functions" \
+               "$pkgdir/usr/share/fish/vendor_completions.d"
+    "$pkgdir/usr/bin/puls" --completions bash > "$pkgdir/usr/share/bash-completion/completions/puls"
+    "$pkgdir/usr/bin/puls" --completions zsh > "$pkgdir/usr/share/zsh/site-functions/_puls"
+    "$pkgdir/usr/bin/puls" --completions fish > "$pkgdir/usr/share/fish/vendor_completions.d/puls.fish"
+}

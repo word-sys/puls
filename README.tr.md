@@ -8,7 +8,7 @@
 
 **Linux için sıfır bağımlılıklı birleşik sistem izleme ve yönetim aracı**
 
-PULS, yüksek hassasiyetli çekirdek telemetrisini yerel Linux sistem yönetimiyle **sıfır harici Rust paketi** (`[dependencies]` tamamen boş) içeren ~1.6 MB boyutunda tek bir statik ikili dosyada birleştirir. Donanım telemetrisini, Linux PSI basınç gecikmelerini, ZRAM ve disk I/O gecikmesini izleyin; sistem ve kullanıcı (`--user`) systemd hizmetlerini yönetin; yapılandırılmış journald günlüklerini inceleyin; hiyerarşik işlem ağaçlarını analiz edin; CPU yakınlığını ve I/O önceliğini ayarlayın; GRUB / `systemd-boot` / canlı çekirdek `sysctl` parametrelerini güvenle düzenleyin; Docker ve Podman konteynerlerini yönetin ve özel yüksek karşıtlıklı Terminal Kullanıcı Arayüzü (TUI) üzerinden telemetri oturumlarını kaydedip yeniden oynatın.
+PULS, yüksek hassasiyetli çekirdek telemetrisini yerel Linux sistem yönetimiyle **sıfır harici Rust paketi** (`[dependencies]` tamamen boş) içeren ~2.8 MB boyutunda tek bir statik ikili dosyada birleştirir. Donanım telemetrisini, Linux PSI basınç gecikmelerini, ZRAM ve disk I/O gecikmesini izleyin; sistem ve kullanıcı (`--user`) systemd hizmetlerini yönetin; yapılandırılmış journald günlüklerini inceleyin; hiyerarşik işlem ağaçlarını analiz edin; CPU yakınlığını ve I/O önceliğini ayarlayın; GRUB / `systemd-boot` / canlı çekirdek `sysctl` parametrelerini güvenle düzenleyin; Docker ve Podman konteynerlerini yönetin ve özel yüksek karşıtlıklı Terminal Kullanıcı Arayüzü (TUI) üzerinden telemetri oturumlarını kaydedip yeniden oynatın.
 
 ## Ekran Görüntüleri
 
@@ -30,7 +30,7 @@ PULS, yüksek hassasiyetli çekirdek telemetrisini yerel Linux sistem yönetimiy
 
 ## Mimari ve Tasarım İlkeleri
 
-PULS v0.10.1, **sıfır harici paket bağımlılığı** ile tamamen Rust standart kütüphanesi ve doğrudan Linux çekirdek arayüzleri üzerine inşa edilmiştir:
+PULS v0.11.0, **sıfır harici paket bağımlılığı** ile tamamen Rust standart kütüphanesi ve doğrudan Linux çekirdek arayüzleri üzerine inşa edilmiştir:
 
 *   **Sıfır Bağımlılık (`Cargo.toml` `[dependencies]` boş)**: `ratatui`, `crossterm`, `sysinfo`, `bollard`, `tokio`, `futures-util`, `log` ve `env_logger` tamamen kaldırılarak yerel Linux alt sistemleriyle değiştirildi (`Cargo.lock` 230 paketten 1'e düştü).
 *   **Özel Linux Terminal Motoru (`src/term/`)**: Doğrudan `termios` ham modu, `ioctl(TIOCGWINSZ)` + `SIGWINCH` yeniden boyutlandırma, `poll(2)` engellemesiz girdi, UTF-8 klavye + SGR 1006 fare + odak olayı (`\x1b[?1004h`) ayrıştırma, odak duyarlı uyarlanabilir yenileme, sıfır ayırmalı satır içi hücre tamponu, DEC Senkronize Çıktı destekli terminalin kendi arka planını koruyan (Light tema ile isteğe bağlı düz tuval veya `config.ini` içinde `transparent_background = true` ile kapatma) çift tamponlu hücre fark oluşturucu, altbilgi öz tüketim göstergesi (`PULS: CPU% / RSS`) ve 2×4 Unicode Braille grafik bileşenleri.
@@ -71,6 +71,7 @@ PULS v0.10.1, **sıfır harici paket bağımlılığı** ile tamamen Rust standa
 *   **Gözlemlenebilirlik ve Dışa Aktarım**: Dahili Prometheus `/metrics` sunucusu (`--prometheus <addr>`), sürekli NDJSON akışı (`--json-stream` / `--stream-count`), döndürmeli uçuş kaydedici (`--record-interval`, `--record-max-mb`, `--record-rotations`), gelişmiş tekrar oynatma (`Space`, `[`/`]`, `n`/`N`, `m`, `X` / `--export-csv`), anlık görüntü karşılaştırma (`--diff a.json b.json`) ve çözüm önerili Markdown sağlık raporu (`--report [PATH]`).
 *   **Derin Sistem Kapsamı**: Özel cgroup v2 sekmesi (`\` tuşu: dilim bazlı CPU %, kota, kısılma, bellek, I/O, PID), Diskler alt sekmeleri (`SMART & Health`, LVM/RAID/btrfs/ZFS ve bağlama seçenekleri denetimi), Ağ alt sekmeleri (arayüz geçmişi, DNS/yönlendirme/ağ geçidi gecikmesi, süreç bazlı bant genişliği ve bağlantı hızı), Sistem alt sekmeleri (`Kernel & dmesg` taint bayrakları, modüller, `f` seviye filtresi; `Security & Firewall` SELinux/AppArmor, başarısız girişler/sudo, port denetimi, salt okunur nftables/iptables sayaçları), Servisler `Calendar & Cron`, Konteynerler `VMs & Guests` (libvirt/LXC/nspawn) ve salt okunur `Kubernetes Node`, Sensörler `Power & Wake-ups` (RAPL süreç enerji tahmini ve uyanma sayaçları).
 *   **Güvenli Yönetim**: Tüm yıkıcı işlemler için etki özetli onay pencereleri, işlem denetim günlüğü (`~/.local/state/puls/actions.log`), oturum içi `sysctl` ve `renice` geri alma (`Ctrl+Z` / `Z`), önyükleyici dosyası yedeği ve tek tuşla geri dönüş (Yapılandırma sekmesinde `R`), simülasyon modu (`--dry-run` veya F2 Ayarlar) ve root gerektiğinde yerinde `sudo` yeniden başlatma istemi.
+*   **Dağıtım ve Paketleme**: Kabuk tamamlamaları (`--completions bash|zsh|fish`), bağımlılıksız derleme zamanı kılavuz sayfası (`puls.1`), `packaging/{aur,rpm,nix,homebrew}` paket tarifleri, SHA256 ve GPG/cosign imzalı statik `musl` sürümleri (AppImage yok), ve 14 sekme kısayol desteği (`\` Cgroups v2, `Ctrl+Z`/`Z` Geri Al, `R` Rollback, servislerde `+`/`_` Etkinleştir/Devre Dışı).
 
 ---
 
@@ -125,13 +126,13 @@ PULS v0.10.1, **sıfır harici paket bağımlılığı** ile tamamen Rust standa
 
 ```bash
 # x86_64 (AMD64) için
-wget https://github.com/word-sys/puls/releases/latest/download/puls-0.10.1-x86_64-linux-musl.tar.gz
-tar -xzf puls-0.10.1-x86_64-linux-musl.tar.gz
+wget https://github.com/word-sys/puls/releases/latest/download/puls-0.11.0-x86_64-linux-musl.tar.gz
+tar -xzf puls-0.11.0-x86_64-linux-musl.tar.gz
 sudo mv puls /usr/local/bin/puls
 
 # aarch64 (ARM64) için
-wget https://github.com/word-sys/puls/releases/latest/download/puls-0.10.1-aarch64-linux-musl.tar.gz
-tar -xzf puls-0.10.1-aarch64-linux-musl.tar.gz
+wget https://github.com/word-sys/puls/releases/latest/download/puls-0.11.0-aarch64-linux-musl.tar.gz
+tar -xzf puls-0.11.0-aarch64-linux-musl.tar.gz
 sudo mv puls /usr/local/bin/puls
 ```
 
@@ -140,12 +141,12 @@ Debian, Ubuntu, Linux Mint veya Pop!_OS üzerine bağımsız `.deb` paketini kur
 
 ```bash
 # AMD64 paketini indirin ve kurun
-wget https://github.com/word-sys/puls/releases/latest/download/puls_0.10.1_amd64.deb
-sudo apt install ./puls_0.10.1_amd64.deb
+wget https://github.com/word-sys/puls/releases/latest/download/puls_0.11.0_amd64.deb
+sudo apt install ./puls_0.11.0_amd64.deb
 
 # ARM64 sistemleri için
-wget https://github.com/word-sys/puls/releases/latest/download/puls_0.10.1_arm64.deb
-sudo apt install ./puls_0.10.1_arm64.deb
+wget https://github.com/word-sys/puls/releases/latest/download/puls_0.11.0_arm64.deb
+sudo apt install ./puls_0.11.0_arm64.deb
 ```
 
 Paket bağımlılıklarının çözülmesi gerekirse:

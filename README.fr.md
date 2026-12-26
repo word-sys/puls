@@ -30,7 +30,7 @@ PULS combine télémétrie noyau haute précision et administration Linux native
 
 ## Architecture et Principes de Conception
 
-PULS v0.10.1 repose exclusivement sur la bibliothèque standard Rust et les interfaces natives du noyau Linux avec **zéro dépendance externe** :
+PULS v0.11.0 repose exclusivement sur la bibliothèque standard Rust et les interfaces natives du noyau Linux avec **zéro dépendance externe** :
 
 *   **Zéro Dépendance (`[dependencies]` vide dans `Cargo.toml`)** : Remplacement complet de `ratatui`, `crossterm`, `sysinfo`, `bollard`, `tokio`, `futures-util`, `log` et `env_logger` (`Cargo.lock` réduit de 230 paquets à 1).
 *   **Moteur Terminal Linux Natif (`src/term/`)** : Mode brut `termios`, redimensionnement `ioctl(TIOCGWINSZ)` + `SIGWINCH`, entrées `poll(2)`, clavier UTF-8 + souris SGR 1006 + événements de focus (`\x1b[?1004h`), rafraîchissement adaptatif selon le focus, tampon de cellules en ligne sans allocation, rendu différentiel double tampon synchronisé (DEC 2026) en conservant le fond propre du terminal (fond opaque optionnel via le thème Light, ou `transparent_background = true` dans `config.ini` pour le désactiver), consommation propre dans le pied de page (`PULS: CPU% / RSS`) et graphiques Braille 2×4.
@@ -60,6 +60,7 @@ PULS v0.10.1 repose exclusivement sur la bibliothèque standard Rust et les inte
 *   **Observabilité et Export** : Endpoint Prometheus `/metrics` intégré (`--prometheus <addr>`), flux NDJSON (`--json-stream` / `--stream-count`), enregistreur avec rotation (`--record-interval`, `--record-max-mb`, `--record-rotations`), replay avancé (`Space`, `[`/`]`, `n`/`N`, `m`, `X` / `--export-csv`), diff de snapshots (`--diff a.json b.json`) et rapport de santé Markdown (`--report [PATH]`).
 *   **Couverture Système Approfondie** : Onglet cgroup v2 dédié (touche `\` : CPU %, quota, throttling, mémoire, E/S, PID), sous-onglets Disques (`SMART & Health`, LVM/RAID/btrfs/ZFS et audit de montage), Réseau (historique par interface, DNS/routes/latence passerelle, bande passante par processus), Système (`Kernel & dmesg` avec flags taint, modules et filtre `f` ; `Security & Firewall` avec SELinux/AppArmor, échecs de connexion/sudo, audit de ports et compteurs nftables/iptables en lecture seule), Services `Calendar & Cron`, Conteneurs `VMs & Guests` (libvirt/LXC/nspawn) et `Kubernetes Node` (lecture seule), et Capteurs `Power & Wake-ups` (estimation énergétique RAPL et compteurs de réveils).
 *   **Administration Sûre** : Fenêtres de confirmation avec résumé d'impact pour chaque action destructive, journal d'audit (`~/.local/state/puls/actions.log`), annulation en session pour `sysctl` et `renice` (`Ctrl+Z` / `Z`), sauvegardes automatiques du chargeur de démarrage avec restauration en une touche (`R` dans Config), mode simulation (`--dry-run` ou F2 Paramètres) et invite de relance via `sudo` lorsque root est requis.
+*   **Distribution et Empaquetage** : Complétions shell (`--completions bash|zsh|fish`), page de manuel générée à la compilation (`puls.1`, sans crates), recettes `packaging/{aur,rpm,nix,homebrew}`, binaires statiques `musl` (sans AppImage) avec sommes SHA256 et signatures GPG/cosign, et raccourcis mis à jour pour 14 onglets (`\` Cgroups v2, `Ctrl+Z`/`Z` Annuler, `R` Rollback, `+`/`_` activer/désactiver un service).
 
 ---
 
@@ -91,25 +92,25 @@ PULS v0.10.1 repose exclusivement sur la bibliothèque standard Rust et les inte
 ### Binaire Statique (Portable)
 ```bash
 # Pour x86_64 (AMD64)
-wget https://github.com/word-sys/puls/releases/latest/download/puls-0.10.1-x86_64-linux-musl.tar.gz
-tar -xzf puls-0.10.1-x86_64-linux-musl.tar.gz
+wget https://github.com/word-sys/puls/releases/latest/download/puls-0.11.0-x86_64-linux-musl.tar.gz
+tar -xzf puls-0.11.0-x86_64-linux-musl.tar.gz
 sudo mv puls /usr/local/bin/puls
 
 # Pour aarch64 (ARM64)
-wget https://github.com/word-sys/puls/releases/latest/download/puls-0.10.1-aarch64-linux-musl.tar.gz
-tar -xzf puls-0.10.1-aarch64-linux-musl.tar.gz
+wget https://github.com/word-sys/puls/releases/latest/download/puls-0.11.0-aarch64-linux-musl.tar.gz
+tar -xzf puls-0.11.0-aarch64-linux-musl.tar.gz
 sudo mv puls /usr/local/bin/puls
 ```
 
 ### Paquet Debian / Ubuntu (.deb)
 ```bash
 # AMD64
-wget https://github.com/word-sys/puls/releases/latest/download/puls_0.10.1_amd64.deb
-sudo apt install ./puls_0.10.1_amd64.deb
+wget https://github.com/word-sys/puls/releases/latest/download/puls_0.11.0_amd64.deb
+sudo apt install ./puls_0.11.0_amd64.deb
 
 # ARM64
-wget https://github.com/word-sys/puls/releases/latest/download/puls_0.10.1_arm64.deb
-sudo apt install ./puls_0.10.1_arm64.deb
+wget https://github.com/word-sys/puls/releases/latest/download/puls_0.11.0_arm64.deb
+sudo apt install ./puls_0.11.0_arm64.deb
 ```
 
 ### Compilation depuis les Sources
