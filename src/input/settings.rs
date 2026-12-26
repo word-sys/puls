@@ -89,6 +89,9 @@ pub(crate) fn modify_setting(state: &mut AppState, direction: i32) {
         7 => {
             state.compact_mode = !state.compact_mode;
         }
+        8 => {
+            state.dry_run = !state.dry_run;
+        }
         _ => {}
     }
 }

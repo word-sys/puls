@@ -56,7 +56,7 @@ pub(super) fn render_config_tab(
                 .title(format!(" {} ", translator.t("title.config")))
                 .title(
                     crate::term::widgets::block::Title::from(
-                        " [Left/Right: Switch | Enter: Edit | u: Review & Commit] ",
+                        " [Left/Right: Switch | Enter: Edit | u: Commit | R: Rollback | Z: Undo] ",
                     )
                     .alignment(Alignment::Right),
                 )
@@ -108,7 +108,7 @@ pub(super) fn render_config_tab(
         .enumerate()
         .map(|(i, c)| {
             let is_modified = c.value != c.original_value;
-            let is_editing = state.editing_config == Some(i) && state.has_sudo;
+            let is_editing = state.editing_config == Some(i) && (state.has_sudo || state.dry_run);
             let val_style = if is_editing {
                 Style::default()
                     .bg(theme.secondary)
@@ -118,7 +118,7 @@ pub(super) fn render_config_tab(
                 Style::default()
                     .fg(theme.warning)
                     .add_modifier(Modifier::BOLD)
-            } else if !state.has_sudo {
+            } else if !state.has_sudo && !state.dry_run {
                 Style::default().fg(theme.text_secondary)
             } else {
                 Style::default()

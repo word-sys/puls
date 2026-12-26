@@ -65,6 +65,24 @@ pub(crate) fn handle_filter_replay_export_keys(
             persist_settings(state);
         }
 
+        KeyCode::Char('z') | KeyCode::Char('Z')
+            if key.modifiers.contains(KeyModifiers::CONTROL)
+                && !state.editing_filter
+                && state.editing_config.is_none()
+                && state.editing_service.is_none() =>
+        {
+            crate::admin::perform_undo(state);
+        }
+
+        KeyCode::Char('Z')
+            if (state.active_tab == 1 || state.active_tab == 10)
+                && !state.editing_filter
+                && state.editing_config.is_none()
+                && state.editing_service.is_none() =>
+        {
+            crate::admin::perform_undo(state);
+        }
+
         KeyCode::Char('f') | KeyCode::Char('F')
             if key.modifiers.contains(KeyModifiers::CONTROL)
                 && state.active_tab == 1

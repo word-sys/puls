@@ -297,7 +297,26 @@ pub(crate) fn open_process_signal_modal(state: &mut AppState) {
 pub(crate) fn apply_renice_delta(state: &mut AppState, delta: i32) {
     if !state.selected_pids.is_empty() {
         let targets: Vec<crate::types::Pid> = state.selected_pids.iter().copied().collect();
+        if state.dry_run {
+            let count = targets.len();
+            crate::admin::record_audit(
+                "renice_batch",
+                &format!("{} pids", count),
+                &format!("delta={:+}", delta),
+                "simulated",
+                true,
+            );
+            state.service_status_modal = Some((
+                "[DRY-RUN] Batch Renice Preview".to_string(),
+                format!(
+                    "Would adjust nice priority by {:+} for {} selected process(es).",
+                    delta, count
+                ),
+            ));
+            return;
+        }
         let mut errs = Vec::new();
+        let mut undo_entries = Vec::new();
         for pid in targets {
             let pid_str = pid.to_string();
             if let Some(proc_mut) = state
@@ -306,31 +325,107 @@ pub(crate) fn apply_renice_delta(state: &mut AppState, delta: i32) {
                 .iter_mut()
                 .find(|p| p.pid == pid_str)
             {
-                let new_nice = (proc_mut.nice + delta).clamp(-20, 19);
+                let old_nice = proc_mut.nice;
+                let new_nice = (old_nice + delta).clamp(-20, 19);
+                let name = proc_mut.name.clone();
                 match crate::sys::ffi::set_process_nice(pid, new_nice) {
-                    Ok(()) => proc_mut.nice = new_nice,
+                    Ok(()) => {
+                        proc_mut.nice = new_nice;
+                        undo_entries.push((pid, name, old_nice, new_nice));
+                    }
                     Err(err) => errs.push(format!("PID {}: {}", pid, err)),
                 }
             }
         }
+        if !undo_entries.is_empty() {
+            crate::admin::push_undo(
+                &mut state.undo_stack,
+                crate::admin::UndoEntry::ReniceBatch {
+                    entries: undo_entries,
+                },
+            );
+        }
+        crate::admin::record_audit(
+            "renice_batch",
+            "selected",
+            &format!("delta={:+} err={}", delta, errs.len()),
+            if errs.is_empty() { "ok" } else { "partial" },
+            false,
+        );
         if !errs.is_empty() {
-            state.service_status_modal = Some(("Batch Renice Errors".to_string(), errs.join("\n")));
+            if !state.has_sudo && errs.iter().any(|e| crate::admin::is_permission_error(e)) {
+                state.pending_sudo_prompt =
+                    Some("Adjust nice priority on selected processes".to_string());
+            } else {
+                state.service_status_modal =
+                    Some(("Batch Renice Errors".to_string(), errs.join("\n")));
+            }
         }
         return;
     }
     if let Some(idx) = state.process_table_state.selected() {
         if let Some(proc_info) = state.dynamic_data.processes.get(idx) {
             if let Ok(pid_num) = proc_info.pid.parse::<u32>() {
-                let new_nice = (proc_info.nice + delta).clamp(-20, 19);
-                match crate::sys::ffi::set_process_nice(crate::types::Pid::from(pid_num), new_nice)
-                {
+                let pid = crate::types::Pid::from(pid_num);
+                let name = proc_info.name.clone();
+                let old_nice = proc_info.nice;
+                let new_nice = (old_nice + delta).clamp(-20, 19);
+                let detail = format!("{} -> {}", old_nice, new_nice);
+                if state.dry_run {
+                    crate::admin::record_audit(
+                        "renice",
+                        &format!("{} ({})", name, pid),
+                        &detail,
+                        "simulated",
+                        true,
+                    );
+                    state.service_status_modal = Some((
+                        "[DRY-RUN] Renice Preview".to_string(),
+                        format!(
+                            "Would change nice priority of {} (PID {}) from {} to {}.",
+                            name, pid, old_nice, new_nice
+                        ),
+                    ));
+                    return;
+                }
+                match crate::sys::ffi::set_process_nice(pid, new_nice) {
                     Ok(()) => {
                         if let Some(proc_mut) = state.dynamic_data.processes.get_mut(idx) {
                             proc_mut.nice = new_nice;
                         }
+                        crate::admin::push_undo(
+                            &mut state.undo_stack,
+                            crate::admin::UndoEntry::Renice {
+                                pid,
+                                name: name.clone(),
+                                old_nice,
+                                new_nice,
+                            },
+                        );
+                        crate::admin::record_audit(
+                            "renice",
+                            &format!("{} ({})", name, pid),
+                            &detail,
+                            "ok",
+                            false,
+                        );
                     }
                     Err(err) => {
-                        state.service_status_modal = Some(("Renice Failed".to_string(), err));
+                        crate::admin::record_audit(
+                            "renice",
+                            &format!("{} ({})", name, pid),
+                            &detail,
+                            &err,
+                            false,
+                        );
+                        if !state.has_sudo && crate::admin::is_permission_error(&err) {
+                            state.pending_sudo_prompt = Some(format!(
+                                "Change nice priority of {} (PID {}) to {}",
+                                name, pid, new_nice
+                            ));
+                        } else {
+                            state.service_status_modal = Some(("Renice Failed".to_string(), err));
+                        }
                     }
                 }
             }

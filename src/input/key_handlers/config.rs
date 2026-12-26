@@ -61,7 +61,7 @@ pub(crate) fn handle_config_edit_keys(
 ) -> Option<bool> {
     match key.code {
         KeyCode::Enter if state.active_tab == 10 && state.editing_config.is_none() => {
-            if state.has_sudo {
+            if state.has_sudo || state.dry_run {
                 if state.config_subtab == 1 {
                     if let Some(idx) = state.sysctl_table_state.selected() {
                         state.editing_config = Some(idx);
@@ -75,6 +75,9 @@ pub(crate) fn handle_config_edit_keys(
                         state.edit_buffer = item.value.clone();
                     }
                 }
+            } else {
+                state.pending_sudo_prompt =
+                    Some("Edit bootloader / kernel sysctl configuration".to_string());
             }
         }
 
@@ -92,7 +95,34 @@ pub(crate) fn handle_config_edit_keys(
                     .iter()
                     .any(|item| item.value != item.original_value);
             if has_changes {
-                state.pending_grub_update_confirmation = true;
+                if state.has_sudo || state.dry_run {
+                    state.pending_grub_update_confirmation = true;
+                } else {
+                    state.pending_sudo_prompt =
+                        Some("Commit staged bootloader / sysctl configuration".to_string());
+                }
+            }
+        }
+
+        KeyCode::Char('R')
+            if state.active_tab == 10
+                && state.editing_config.is_none()
+                && state.pending_bootloader_rollback.is_none() =>
+        {
+            if !state.has_sudo && !state.dry_run {
+                state.pending_sudo_prompt =
+                    Some("Roll back bootloader configuration backup".to_string());
+            } else if let Some(bak) = state.bootloader_backups.last().cloned().or_else(|| {
+                crate::admin::find_latest_bootloader_backups()
+                    .into_iter()
+                    .next()
+            }) {
+                state.pending_bootloader_rollback = Some(bak);
+            } else {
+                state.service_status_modal = Some((
+                    "No Bootloader Backup".to_string(),
+                    "No bootloader backup (*.bak.*) found yet for rollback.".to_string(),
+                ));
             }
         }
 

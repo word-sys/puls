@@ -215,8 +215,10 @@ pub(super) fn render_tab_bar(
     })
     .collect();
 
+    let dry_badge = if state.dry_run { " [DRY-RUN]" } else { "" };
     let right_title = format!(
-        " [{}] [L: {}] v{} ",
+        "{} [{}] [L: {}] v{} ",
+        dry_badge,
         translator.t("help.settings_badge"),
         state.language.code().to_uppercase(),
         env!("CARGO_PKG_VERSION")
@@ -605,8 +607,10 @@ pub(super) fn render_footer(f: &mut Frame, state: &AppState, area: Rect, transla
     } else {
         ""
     };
+    let dry_prefix = if state.dry_run { "[DRY-RUN] | " } else { "" };
     let footer_msg = format!(
-        "{} | [E] Export{} | {}{}",
+        "{}{} | [E] Export{} | {}{}",
+        dry_prefix,
         alert_text,
         palette_hint,
         translator.t("help.settings_badge"),

@@ -595,6 +595,27 @@ impl KeyMap {
                 ],
             ),
             (
+                "Safe Administration",
+                vec![
+                    (
+                        "Ctrl+Z / Z".to_string(),
+                        "Undo last sysctl or renice change",
+                    ),
+                    (
+                        "R (Config tab)".to_string(),
+                        "Roll back latest bootloader backup",
+                    ),
+                    (
+                        "Settings / --dry-run".to_string(),
+                        "Simulate admin actions without changes",
+                    ),
+                    (
+                        "actions.log".to_string(),
+                        "Audit log in ~/.local/state/puls/actions.log",
+                    ),
+                ],
+            ),
+            (
                 "Mouse",
                 vec![
                     ("Click tab / header".to_string(), "Switch tab / sort column"),

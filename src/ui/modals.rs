@@ -204,49 +204,69 @@ pub(super) fn render_service_status_modal(
 pub(super) fn render_kill_confirmation(
     f: &mut Frame,
     pid: crate::types::Pid,
+    dry_run: bool,
     translator: &Translator,
     theme: &crate::ui::colors::ColorScheme,
 ) {
     let area = f.size();
+    let width = 68.min(area.width.saturating_sub(4));
     let popup_area = Rect {
-        x: area.width / 4,
-        y: area.height / 2 - 2,
-        width: area.width / 2,
-        height: 5,
+        x: (area.width.saturating_sub(width)) / 2,
+        y: area.height / 2 - 4,
+        width,
+        height: 8,
     };
 
     f.render_widget(crate::term::widgets::Clear, popup_area);
 
+    let title = if dry_run {
+        format!(" [DRY-RUN] {} ", translator.t("modal.kill_title"))
+    } else {
+        translator.t("modal.kill_title")
+    };
     let block = Block::default()
-        .title(translator.t("modal.kill_title"))
+        .title(title)
         .borders(Borders::ALL)
         .border_type(crate::term::widgets::BorderType::Rounded)
         .border_style(Style::default().fg(theme.warning));
 
-    let text = translator
+    let body = translator
         .t("modal.kill_confirm")
         .replace("{}", &pid.to_string())
         .replace("\\n", "\n");
+    let impact = crate::admin::signal_impact_summary(9, 1);
+    let text = if dry_run {
+        format!(
+            "{}\n\nImpact: {}\n[DRY-RUN] No signal will be sent.",
+            body, impact
+        )
+    } else {
+        format!("{}\n\nImpact: {}", body, impact)
+    };
     let paragraph = Paragraph::new(text)
         .block(block)
         .style(Style::default().fg(theme.text))
-        .alignment(Alignment::Center);
+        .alignment(Alignment::Center)
+        .wrap(crate::term::widgets::Wrap { trim: false });
 
     f.render_widget(paragraph, popup_area);
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn render_signal_modal(
     f: &mut Frame,
     hit_map: &mut crate::types::UiHitMap,
     pid: crate::types::Pid,
     name: &str,
     selected_idx: usize,
+    batch_count: usize,
+    dry_run: bool,
     translator: &Translator,
     theme: &crate::ui::colors::ColorScheme,
 ) {
     let area = f.size();
-    let width = 66.min(area.width.saturating_sub(4));
-    let height = 14.min(area.height.saturating_sub(2));
+    let width = 72.min(area.width.saturating_sub(4));
+    let height = 16.min(area.height.saturating_sub(2));
     let popup_area = Rect {
         x: (area.width.saturating_sub(width)) / 2,
         y: (area.height.saturating_sub(height)) / 2,
@@ -263,7 +283,11 @@ pub(super) fn render_signal_modal(
         .replace("{}", name)
         .replacen("{}", &pid.to_string(), 1);
     lines.push(Line::from(vec![Span::styled(
-        target_text,
+        if dry_run {
+            format!("[DRY-RUN] {}", target_text)
+        } else {
+            target_text
+        },
         Style::default()
             .fg(theme.highlight)
             .add_modifier(Modifier::BOLD),
@@ -307,9 +331,21 @@ pub(super) fn render_signal_modal(
         ]));
     }
 
+    let sel_sig = signals.get(selected_idx).map(|s| s.num).unwrap_or(15);
+    let target_count = if batch_count > 1 { batch_count } else { 1 };
+    lines.push(Line::from(""));
+    lines.push(Line::from(vec![Span::styled(
+        format!(
+            "Impact: {}",
+            crate::admin::signal_impact_summary(sel_sig, target_count)
+        ),
+        Style::default().fg(theme.warning),
+    )]));
+
     let block = Block::default()
         .title(format!(
-            " [*] {}: {} ",
+            " {}{}: {} ",
+            if dry_run { "[DRY-RUN] " } else { "[*] " },
             translator.t("modal.signal_title"),
             pid
         ))
@@ -340,15 +376,18 @@ pub(super) fn render_service_action_confirmation(
     f: &mut Frame,
     action: &str,
     name: &str,
+    user_scope: bool,
+    dry_run: bool,
     translator: &Translator,
     theme: &crate::ui::colors::ColorScheme,
 ) {
     let area = f.size();
+    let width = 72.min(area.width.saturating_sub(4));
     let popup_area = Rect {
-        x: area.width / 4,
-        y: area.height / 2 - 2,
-        width: area.width / 2,
-        height: 5,
+        x: (area.width.saturating_sub(width)) / 2,
+        y: area.height / 2 - 4,
+        width,
+        height: 8,
     };
 
     f.render_widget(crate::term::widgets::Clear, popup_area);
@@ -368,24 +407,39 @@ pub(super) fn render_service_action_confirmation(
         action.to_string()
     };
 
-    let title = translator
+    let base_title = translator
         .t("modal.service_title")
         .replace("{}", &action_display.to_uppercase());
+    let title = if dry_run {
+        format!(" [DRY-RUN] {} ", base_title.trim())
+    } else {
+        base_title
+    };
     let block = Block::default()
         .title(title)
         .borders(Borders::ALL)
         .border_type(crate::term::widgets::BorderType::Rounded)
         .border_style(Style::default().fg(theme.warning));
 
-    let text = translator
+    let body = translator
         .t("modal.service_confirm")
         .replace("{}", &action_display)
         .replacen("{}", name, 1)
         .replace("\\n", "\n");
+    let impact = crate::admin::service_impact_summary(action, name, user_scope);
+    let text = if dry_run {
+        format!(
+            "{}\n\nImpact: {}\n[DRY-RUN] No service command will run.",
+            body, impact
+        )
+    } else {
+        format!("{}\n\nImpact: {}", body, impact)
+    };
     let paragraph = Paragraph::new(text)
         .block(block)
         .style(Style::default().fg(theme.text))
-        .alignment(Alignment::Center);
+        .alignment(Alignment::Center)
+        .wrap(crate::term::widgets::Wrap { trim: false });
 
     f.render_widget(paragraph, popup_area);
 }
@@ -395,15 +449,17 @@ pub(super) fn render_container_action_confirmation(
     action: &str,
     name: &str,
     id: &str,
+    dry_run: bool,
     translator: &Translator,
     theme: &crate::ui::colors::ColorScheme,
 ) {
     let area = f.size();
+    let width = 72.min(area.width.saturating_sub(4));
     let popup_area = Rect {
-        x: area.width / 4,
-        y: area.height / 2 - 3,
-        width: area.width / 2,
-        height: 6,
+        x: (area.width.saturating_sub(width)) / 2,
+        y: area.height / 2 - 4,
+        width,
+        height: 9,
     };
 
     f.render_widget(crate::term::widgets::Clear, popup_area);
@@ -420,25 +476,40 @@ pub(super) fn render_container_action_confirmation(
         action.to_string()
     };
 
-    let title = translator
+    let base_title = translator
         .t("modal.container_title")
         .replace("{}", &action_display.to_uppercase());
+    let title = if dry_run {
+        format!(" [DRY-RUN] {} ", base_title.trim())
+    } else {
+        base_title
+    };
     let block = Block::default()
         .title(title)
         .borders(Borders::ALL)
         .border_type(crate::term::widgets::BorderType::Rounded)
         .border_style(Style::default().fg(theme.warning));
 
-    let text = translator
+    let body = translator
         .t("modal.container_confirm")
         .replace("{}", &action_display.to_uppercase())
         .replacen("{}", name, 1)
         .replacen("{}", id, 1)
         .replace("\\n", "\n");
+    let impact = crate::admin::container_impact_summary(action, name, id);
+    let text = if dry_run {
+        format!(
+            "{}\n\nImpact: {}\n[DRY-RUN] No container action will run.",
+            body, impact
+        )
+    } else {
+        format!("{}\n\nImpact: {}", body, impact)
+    };
     let paragraph = Paragraph::new(text)
         .block(block)
         .style(Style::default().fg(theme.text))
-        .alignment(Alignment::Center);
+        .alignment(Alignment::Center)
+        .wrap(crate::term::widgets::Wrap { trim: false });
 
     f.render_widget(paragraph, popup_area);
 }
@@ -540,6 +611,7 @@ pub(super) fn render_settings_modal(
         translator.t("settings.interface_language"),
         translator.t("settings.transparent_bg"),
         translator.t("settings.compact_mode"),
+        translator.t("settings.dry_run"),
     ];
 
     let mut lines = Vec::new();
@@ -658,6 +730,13 @@ pub(super) fn render_settings_modal(
             }
             7 => {
                 if state.compact_mode {
+                    "< ON >  [ OFF ]".to_string()
+                } else {
+                    "[ ON ]  < OFF >".to_string()
+                }
+            }
+            8 => {
+                if state.dry_run {
                     "< ON >  [ OFF ]".to_string()
                 } else {
                     "[ ON ]  < OFF >".to_string()
@@ -1447,7 +1526,35 @@ pub(super) fn render_grub_update_modal(
     )]));
     lines.push(Line::from(""));
 
-    if state.has_sudo {
+    let boot_count = state
+        .config_items
+        .iter()
+        .filter(|i| i.value != i.original_value)
+        .count();
+    let sysctl_count = state
+        .sysctl_items
+        .iter()
+        .filter(|i| i.value != i.original_value)
+        .count();
+    lines.push(Line::from(vec![Span::styled(
+        format!(
+            "Impact: {}",
+            crate::admin::config_commit_impact_summary(boot_count, sysctl_count)
+        ),
+        Style::default().fg(theme.warning),
+    )]));
+    lines.push(Line::from(""));
+
+    if state.has_sudo || state.dry_run {
+        if state.dry_run {
+            lines.push(Line::from(vec![Span::styled(
+                "[DRY-RUN] Simulation only: no files or sysctl values will be modified.",
+                Style::default()
+                    .fg(theme.accent)
+                    .add_modifier(Modifier::BOLD),
+            )]));
+            lines.push(Line::from(""));
+        }
         lines.push(Line::from(vec![Span::styled(
             translator.t("modal.grub_confirm_q"),
             Style::default().fg(theme.text),
@@ -1483,7 +1590,11 @@ pub(super) fn render_grub_update_modal(
     }
 
     let block = Block::default()
-        .title(format!(" {} ", translator.t("modal.grub_title")))
+        .title(format!(
+            " {}{} ",
+            if state.dry_run { "[DRY-RUN] " } else { "" },
+            translator.t("modal.grub_title")
+        ))
         .borders(Borders::ALL)
         .border_type(crate::term::widgets::BorderType::Rounded)
         .border_style(
@@ -1498,4 +1609,138 @@ pub(super) fn render_grub_update_modal(
         .wrap(crate::term::widgets::Wrap { trim: false });
 
     f.render_widget(paragraph, popup_area);
+}
+
+pub(super) fn render_bootloader_rollback_modal(
+    f: &mut Frame,
+    backup: &crate::admin::BootloaderBackup,
+    dry_run: bool,
+    theme: &crate::ui::colors::ColorScheme,
+) {
+    let area = f.size();
+    let width = 76.min(area.width.saturating_sub(4));
+    let height = 11.min(area.height.saturating_sub(2));
+    let popup_area = Rect {
+        x: (area.width.saturating_sub(width)) / 2,
+        y: (area.height.saturating_sub(height)) / 2,
+        width,
+        height,
+    };
+    f.render_widget(crate::term::widgets::Clear, popup_area);
+
+    let lines = vec![
+        Line::from(vec![Span::styled(
+            format!("Target File: {}", backup.original_path),
+            Style::default()
+                .fg(theme.primary)
+                .add_modifier(Modifier::BOLD),
+        )]),
+        Line::from(vec![Span::styled(
+            format!("Backup File: {}", backup.backup_path),
+            Style::default().fg(theme.accent),
+        )]),
+        Line::from(""),
+        Line::from(vec![Span::styled(
+            format!(
+                "Impact: {}",
+                crate::admin::bootloader_rollback_impact_summary(backup)
+            ),
+            Style::default().fg(theme.warning),
+        )]),
+        Line::from(""),
+        Line::from(vec![Span::styled(
+            if dry_run {
+                "[DRY-RUN] Preview only — press [Y/Enter] to simulate or [N/Esc] to cancel."
+            } else {
+                "Press [Y/Enter] to roll back bootloader file or [N/Esc] to cancel."
+            },
+            Style::default().fg(theme.text),
+        )]),
+    ];
+    let block = Block::default()
+        .title(if dry_run {
+            " [DRY-RUN] Bootloader Rollback "
+        } else {
+            " Bootloader Rollback "
+        })
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(
+            Style::default()
+                .fg(theme.warning)
+                .add_modifier(Modifier::BOLD),
+        );
+    f.render_widget(
+        Paragraph::new(lines)
+            .block(block)
+            .wrap(crate::term::widgets::Wrap { trim: false }),
+        popup_area,
+    );
+}
+
+pub(super) fn render_sudo_reexec_modal(
+    f: &mut Frame,
+    reason: &str,
+    theme: &crate::ui::colors::ColorScheme,
+) {
+    let area = f.size();
+    let width = 72.min(area.width.saturating_sub(4));
+    let height = 9.min(area.height.saturating_sub(2));
+    let popup_area = Rect {
+        x: (area.width.saturating_sub(width)) / 2,
+        y: (area.height.saturating_sub(height)) / 2,
+        width,
+        height,
+    };
+    f.render_widget(crate::term::widgets::Clear, popup_area);
+
+    let lines = vec![
+        Line::from(vec![Span::styled(
+            "This action requires root privileges.",
+            Style::default()
+                .fg(theme.warning)
+                .add_modifier(Modifier::BOLD),
+        )]),
+        Line::from(vec![Span::styled(
+            format!("Action: {}", reason),
+            Style::default().fg(theme.text),
+        )]),
+        Line::from(""),
+        Line::from(vec![Span::styled(
+            "PULS can re-exec itself in place using `sudo` with your current flags.",
+            Style::default().fg(theme.text_secondary),
+        )]),
+        Line::from(""),
+        Line::from(vec![
+            Span::styled(
+                "[Y/Enter] Re-launch with sudo",
+                Style::default()
+                    .fg(theme.success)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::raw("   |   "),
+            Span::styled(
+                "[N/Esc] Cancel",
+                Style::default()
+                    .fg(theme.error)
+                    .add_modifier(Modifier::BOLD),
+            ),
+        ]),
+    ];
+    let block = Block::default()
+        .title(" Privilege Elevation Required ")
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(
+            Style::default()
+                .fg(theme.warning)
+                .add_modifier(Modifier::BOLD),
+        );
+    f.render_widget(
+        Paragraph::new(lines)
+            .block(block)
+            .alignment(Alignment::Center)
+            .wrap(crate::term::widgets::Wrap { trim: false }),
+        popup_area,
+    );
 }

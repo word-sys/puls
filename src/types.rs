@@ -977,6 +977,12 @@ pub struct AppState {
     pub cgroups_sort: TableSort,
     pub cron_entries: Vec<CronEntry>,
     pub cron_table_state: TableState,
+    pub dry_run: bool,
+    pub undo_stack: Vec<crate::admin::UndoEntry>,
+    pub bootloader_backups: Vec<crate::admin::BootloaderBackup>,
+    pub pending_bootloader_rollback: Option<crate::admin::BootloaderBackup>,
+    pub pending_sudo_prompt: Option<String>,
+    pub sudo_reexec_requested: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1116,4 +1122,5 @@ pub struct AppConfig {
     pub record_rotations: usize,
     pub stream_count: usize,
     pub replay_path: Option<String>,
+    pub dry_run: bool,
 }

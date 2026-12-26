@@ -35,6 +35,7 @@ pub struct Cli {
     pub report: Option<String>,
     pub record: Option<String>,
     pub replay: Option<String>,
+    pub dry_run: bool,
 }
 
 impl Cli {
@@ -72,6 +73,7 @@ impl Cli {
             report: None,
             record: None,
             replay: None,
+            dry_run: false,
         };
 
         let args: Vec<String> = std::env::args().collect();
@@ -87,6 +89,7 @@ impl Cli {
                     println!("\nUsage: puls [OPTIONS]");
                     println!("\nOptions:");
                     println!("  -s, --safe           Enable safe mode (read-only diagnostics, disable destructive system commands)");
+                    println!("  --dry-run            Simulate all admin operations without modifying system state");
                     println!("  -r, --refresh <MS>   Refresh rate in milliseconds (default: 1000)");
                     println!("  --history <SIZE>     History log/chart length (default: 60)");
                     println!("  --show-system        Show system processes (default: false)");
@@ -129,6 +132,9 @@ impl Cli {
                 }
                 "-s" | "--safe" => {
                     cli.safe = true;
+                }
+                "--dry-run" => {
+                    cli.dry_run = true;
                 }
                 "-r" | "--refresh" => {
                     if i + 1 < args.len() {
@@ -694,6 +700,7 @@ impl From<Cli> for AppConfig {
             record_rotations: cli.record_rotations,
             stream_count: cli.stream_count,
             replay_path: cli.replay,
+            dry_run: cli.dry_run,
         }
     }
 }
@@ -758,6 +765,7 @@ impl Default for AppConfig {
             record_rotations: 3,
             stream_count: 0,
             replay_path: None,
+            dry_run: false,
         }
     }
 }

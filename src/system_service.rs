@@ -628,12 +628,22 @@ impl SystemManager {
         Ok(log)
     }
 
+    #[allow(dead_code)]
     pub fn apply_config_changes(&self, changes: &[(String, String)]) -> Result<String, String> {
+        self.apply_config_changes_with_backups(changes)
+            .map(|(log, _)| log)
+    }
+
+    pub fn apply_config_changes_with_backups(
+        &self,
+        changes: &[(String, String)],
+    ) -> Result<(String, Vec<crate::admin::BootloaderBackup>), String> {
         if !self.has_sudo {
             return Err("Insufficient privileges (root required)".to_string());
         }
 
         let mut output_log = String::new();
+        let mut backups = Vec::new();
         let mut grub_changes = Vec::new();
         let mut sdboot_changes = Vec::new();
         let mut cmdline_change: Option<String> = None;
@@ -659,11 +669,12 @@ impl SystemManager {
         if !sdboot_changes.is_empty() {
             let sdboot_path = find_systemd_boot_loader_conf()
                 .ok_or_else(|| "systemd-boot loader.conf not found".to_string())?;
-            let ts = crate::utils::current_formatted_time("%Y%m%d_%H%M%S");
-            let bak = format!("{}.bak.{}", sdboot_path.display(), ts);
-            std::fs::copy(&sdboot_path, &bak)
-                .map_err(|e| format!("Failed backing up {}: {}", sdboot_path.display(), e))?;
-            output_log.push_str(&format!("[+] Created systemd-boot backup at {}.\n", bak));
+            let bak = crate::admin::backup_file_before_commit(&sdboot_path, None)?;
+            output_log.push_str(&format!(
+                "[+] Created systemd-boot backup at {}.\n",
+                bak.backup_path
+            ));
+            backups.push(bak);
 
             let content = std::fs::read_to_string(&sdboot_path)
                 .map_err(|e| format!("Failed reading {}: {}", sdboot_path.display(), e))?;
@@ -675,9 +686,15 @@ impl SystemManager {
 
         if let Some(new_cmdline) = cmdline_change {
             let cmdline_path = Path::new("/etc/kernel/cmdline");
-            let ts = crate::utils::current_formatted_time("%Y%m%d_%H%M%S");
-            let bak = format!("/etc/kernel/cmdline.bak.{}", ts);
-            let _ = std::fs::copy(cmdline_path, &bak);
+            if cmdline_path.exists() {
+                if let Ok(bak) = crate::admin::backup_file_before_commit(cmdline_path, None) {
+                    output_log.push_str(&format!(
+                        "[+] Created cmdline backup at {}.\n",
+                        bak.backup_path
+                    ));
+                    backups.push(bak);
+                }
+            }
             ffi::atomic_write_file(cmdline_path, format!("{}\n", new_cmdline.trim()).as_bytes())
                 .map_err(|e| format!("Failed updating /etc/kernel/cmdline: {}", e))?;
             output_log.push_str("[+] Updated /etc/kernel/cmdline.\n");
@@ -685,13 +702,12 @@ impl SystemManager {
 
         if !grub_changes.is_empty() {
             let grub_file = "/etc/default/grub";
-            let timestamp = crate::utils::current_formatted_time("%Y%m%d_%H%M%S");
-            let backup_file = format!("{}.bak.{}", grub_file, timestamp);
-
-            std::fs::copy(grub_file, &backup_file)
-                .map_err(|e| format!("Failed to create backup of {}: {}", grub_file, e))?;
-
-            output_log.push_str(&format!("[+] Created GRUB backup at {}.\n", backup_file));
+            let bak = crate::admin::backup_file_before_commit(Path::new(grub_file), None)?;
+            output_log.push_str(&format!(
+                "[+] Created GRUB backup at {}.\n",
+                bak.backup_path
+            ));
+            backups.push(bak);
 
             let content = std::fs::read_to_string(grub_file)
                 .map_err(|e| format!("Failed to read {}: {}", grub_file, e))?;
@@ -756,7 +772,7 @@ impl SystemManager {
             output_log.push_str(&update_output);
         }
 
-        Ok(output_log)
+        Ok((output_log, backups))
     }
 
     pub fn set_hostname(&self, new_hostname: &str) -> Result<(), String> {

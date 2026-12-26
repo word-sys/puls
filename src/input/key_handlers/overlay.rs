@@ -5,8 +5,9 @@ pub(crate) fn handle_overlay_keys(
     key: crate::term::event::KeyEvent,
 ) -> Option<bool> {
     match key.code {
-        KeyCode::Char('y') | KeyCode::Char('Y') if state.pending_grub_update_confirmation => {
-            let sys_mgr = system_service::SystemManager::new();
+        KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter
+            if state.pending_grub_update_confirmation =>
+        {
             let boot_changes: Vec<(String, String)> = state
                 .config_items
                 .iter()
@@ -19,19 +20,75 @@ pub(crate) fn handle_overlay_keys(
                 .filter(|item| item.value != item.original_value)
                 .map(|item| (item.key.clone(), item.value.clone()))
                 .collect();
+            let sysctl_undo: Vec<(String, String, String)> = state
+                .sysctl_items
+                .iter()
+                .filter(|item| item.value != item.original_value)
+                .map(|item| {
+                    (
+                        item.key.clone(),
+                        item.original_value.clone(),
+                        item.value.clone(),
+                    )
+                })
+                .collect();
 
+            if state.dry_run {
+                let detail = format!(
+                    "boot={} sysctl={}",
+                    boot_changes.len(),
+                    sysctl_changes.len()
+                );
+                crate::admin::record_audit("config_commit", "system", &detail, "simulated", true);
+                let mut preview = format!(
+                    "{}\n\n",
+                    crate::admin::config_commit_impact_summary(
+                        boot_changes.len(),
+                        sysctl_changes.len()
+                    )
+                );
+                for (k, v) in &boot_changes {
+                    preview.push_str(&format!("  [boot] {} -> {}\n", k, v));
+                }
+                for (k, v) in &sysctl_changes {
+                    preview.push_str(&format!("  [sysctl] {} -> {}\n", k, v));
+                }
+                state.service_status_modal =
+                    Some(("[DRY-RUN] Config Commit Preview".to_string(), preview));
+                state.pending_grub_update_confirmation = false;
+                return Some(false);
+            }
+
+            let sys_mgr = system_service::SystemManager::new();
             let mut combined_log = String::new();
             let mut apply_err: Option<String> = None;
 
             if !boot_changes.is_empty() {
-                match sys_mgr.apply_config_changes(&boot_changes) {
-                    Ok(msg) => {
+                match sys_mgr.apply_config_changes_with_backups(&boot_changes) {
+                    Ok((msg, backups)) => {
                         for item in &mut state.config_items {
                             item.original_value = item.value.clone();
                         }
+                        state.bootloader_backups.extend(backups);
+                        crate::admin::record_audit(
+                            "bootloader_commit",
+                            "bootloader",
+                            &format!("{} keys", boot_changes.len()),
+                            "ok",
+                            false,
+                        );
                         combined_log.push_str(&msg);
                     }
-                    Err(e) => apply_err = Some(e),
+                    Err(e) => {
+                        crate::admin::record_audit(
+                            "bootloader_commit",
+                            "bootloader",
+                            &format!("{} keys", boot_changes.len()),
+                            &e,
+                            false,
+                        );
+                        apply_err = Some(e);
+                    }
                 }
             }
 
@@ -41,14 +98,43 @@ pub(crate) fn handle_overlay_keys(
                         for item in &mut state.sysctl_items {
                             item.original_value = item.value.clone();
                         }
+                        crate::admin::push_undo(
+                            &mut state.undo_stack,
+                            crate::admin::UndoEntry::Sysctl {
+                                changes: sysctl_undo,
+                            },
+                        );
+                        crate::admin::record_audit(
+                            "sysctl_commit",
+                            "sysctl",
+                            &format!("{} keys", sysctl_changes.len()),
+                            "ok",
+                            false,
+                        );
                         combined_log.push_str(&msg);
                     }
-                    Err(e) => apply_err = Some(e),
+                    Err(e) => {
+                        crate::admin::record_audit(
+                            "sysctl_commit",
+                            "sysctl",
+                            &format!("{} keys", sysctl_changes.len()),
+                            &e,
+                            false,
+                        );
+                        apply_err = Some(e);
+                    }
                 }
             }
 
             match apply_err {
-                Some(e) => state.service_status_modal = Some(("Error".to_string(), e)),
+                Some(e) => {
+                    if !state.has_sudo && crate::admin::is_permission_error(&e) {
+                        state.pending_sudo_prompt =
+                            Some("Commit bootloader / sysctl configuration changes".to_string());
+                    } else {
+                        state.service_status_modal = Some(("Error".to_string(), e));
+                    }
+                }
                 None => state.service_status_modal = Some(("Success".to_string(), combined_log)),
             }
             state.pending_grub_update_confirmation = false;
@@ -107,6 +193,14 @@ pub(crate) fn handle_overlay_keys(
             }
             if state.pending_container_action.is_some() {
                 state.pending_container_action = None;
+                return Some(false);
+            }
+            if state.pending_bootloader_rollback.is_some() {
+                state.pending_bootloader_rollback = None;
+                return Some(false);
+            }
+            if state.pending_sudo_prompt.is_some() {
+                state.pending_sudo_prompt = None;
                 return Some(false);
             }
             if state.viewing_container_logs.is_some() {

@@ -1,4 +1,5 @@
 use crate::utils::LockExt;
+mod admin;
 mod alerts;
 mod config;
 mod error_logger;
@@ -171,6 +172,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         state.pinned_services = config.pinned_services.clone();
         state.alert_rules = config.alert_rules.clone();
         state.refresh_rate_ms = config.refresh_rate_ms;
+        state.dry_run = config.dry_run;
         state.terminal_focused = true;
 
         if config.safe_mode {
@@ -214,6 +216,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         None
     };
 
+    let app_state_for_sudo = app_state.clone();
     let result = ui_loop(
         &mut terminal,
         app_state,
@@ -238,6 +241,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     disable_mouse_capture(terminal.backend_mut())?;
     leave_alternate_screen(terminal.backend_mut())?;
     terminal.show_cursor()?;
+
+    if app_state_for_sudo.lock_safe().sudo_reexec_requested {
+        if let Err(e) = admin::reexec_with_sudo() {
+            eprintln!("Failed to re-exec with sudo: {}", e);
+            return Err(e.into());
+        }
+    }
 
     if let Err(ref e) = result {
         crate::error_logger::log_error(&format!("Application error: {}", e));

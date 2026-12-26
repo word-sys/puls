@@ -282,7 +282,7 @@ pub fn render_ui(f: &mut Frame, state: &mut AppState, is_safe_mode: bool, transl
     }
 
     if let Some(pid) = state.pending_kill_pid {
-        render_kill_confirmation(f, pid, translator, theme);
+        render_kill_confirmation(f, pid, state.dry_run, translator, theme);
     }
 
     if let Some((pid, name, selected_idx)) = &state.signal_modal {
@@ -292,17 +292,27 @@ pub fn render_ui(f: &mut Frame, state: &mut AppState, is_safe_mode: bool, transl
             *pid,
             name,
             *selected_idx,
+            state.batch_signal_pids.len(),
+            state.dry_run,
             translator,
             theme,
         );
     }
 
     if let Some((action, name)) = &state.pending_service_action {
-        render_service_action_confirmation(f, action, name, translator, theme);
+        render_service_action_confirmation(
+            f,
+            action,
+            name,
+            state.user_services_mode,
+            state.dry_run,
+            translator,
+            theme,
+        );
     }
 
     if let Some((action, name, id)) = &state.pending_container_action {
-        render_container_action_confirmation(f, action, name, id, translator, theme);
+        render_container_action_confirmation(f, action, name, id, state.dry_run, translator, theme);
     }
 
     if let Some((name, id, logs, scroll)) = &state.viewing_container_logs {
@@ -361,6 +371,14 @@ pub fn render_ui(f: &mut Frame, state: &mut AppState, is_safe_mode: bool, transl
 
     if state.show_command_palette {
         render_command_palette_modal(f, state, translator, theme);
+    }
+
+    if let Some(ref backup) = state.pending_bootloader_rollback {
+        render_bootloader_rollback_modal(f, backup, state.dry_run, theme);
+    }
+
+    if let Some(ref reason) = state.pending_sudo_prompt {
+        render_sudo_reexec_modal(f, reason, theme);
     }
 }
 
@@ -1024,5 +1042,114 @@ mod tests {
             );
             term.backend_mut().clear();
         }
+    }
+
+    #[test]
+    fn test_phase7_safe_admin_modals_and_dry_run_no_black_bg() {
+        let mut term = crate::term::Terminal::new(Vec::<u8>::new()).unwrap();
+        let translator = crate::language::Translator::new(crate::language::Language::English);
+        let mut state = AppState {
+            dry_run: true,
+            ..Default::default()
+        };
+
+        let assert_frame = |term: &mut crate::term::Terminal<Vec<u8>>,
+                            state: &mut AppState,
+                            label: &str,
+                            needles: &[&str]| {
+            term.draw_at(Rect::new(0, 0, 120, 36), |f| {
+                render_ui(f, state, false, &translator)
+            })
+            .unwrap();
+            let out = String::from_utf8_lossy(term.backend_mut()).to_string();
+            for n in needles {
+                assert!(out.contains(n), "{} missing {}", label, n);
+            }
+            assert!(!out.contains("\x1b[40m"), "black bg in {}", label);
+            assert!(
+                !out.contains("\x1b[48;2;0;0;0m"),
+                "rgb black bg in {}",
+                label
+            );
+            term.backend_mut().clear();
+        };
+
+        assert_frame(&mut term, &mut state, "chrome_dry_run", &["[DRY-RUN]"]);
+
+        state.pending_kill_pid = Some(crate::types::Pid::from(42u32));
+        assert_frame(
+            &mut term,
+            &mut state,
+            "kill_modal",
+            &["[DRY-RUN]", "Impact:"],
+        );
+        state.pending_kill_pid = None;
+
+        state.signal_modal = Some((crate::types::Pid::from(42u32), "demo".to_string(), 1));
+        assert_frame(
+            &mut term,
+            &mut state,
+            "signal_modal",
+            &["[DRY-RUN]", "Impact:"],
+        );
+        state.signal_modal = None;
+
+        state.pending_service_action = Some(("restart".to_string(), "sshd".to_string()));
+        assert_frame(
+            &mut term,
+            &mut state,
+            "service_modal",
+            &["[DRY-RUN]", "Impact:"],
+        );
+        state.pending_service_action = None;
+
+        state.pending_container_action = Some((
+            "stop".to_string(),
+            "api".to_string(),
+            "abcdef123456".to_string(),
+        ));
+        assert_frame(
+            &mut term,
+            &mut state,
+            "container_modal",
+            &["[DRY-RUN]", "Impact:"],
+        );
+        state.pending_container_action = None;
+
+        state.config_items.push(crate::types::ConfigItem {
+            key: "GRUB_TIMEOUT".to_string(),
+            value: "1".to_string(),
+            original_value: "5".to_string(),
+            description: "timeout".to_string(),
+        });
+        state.pending_grub_update_confirmation = true;
+        assert_frame(
+            &mut term,
+            &mut state,
+            "grub_modal",
+            &["[DRY-RUN]", "Impact:"],
+        );
+        state.pending_grub_update_confirmation = false;
+
+        state.pending_bootloader_rollback = Some(crate::admin::BootloaderBackup {
+            original_path: "/etc/default/grub".to_string(),
+            backup_path: "/etc/default/grub.bak.1".to_string(),
+            timestamp: "1".to_string(),
+        });
+        assert_frame(
+            &mut term,
+            &mut state,
+            "rollback_modal",
+            &["[DRY-RUN]", "Bootloader Rollback", "Impact:"],
+        );
+        state.pending_bootloader_rollback = None;
+
+        state.pending_sudo_prompt = Some("Restart system service 'sshd'".to_string());
+        assert_frame(
+            &mut term,
+            &mut state,
+            "sudo_modal",
+            &["Privilege Elevation Required", "sudo"],
+        );
     }
 }

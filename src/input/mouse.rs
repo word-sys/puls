@@ -39,7 +39,7 @@ fn handle_modal_mouse(state: &mut AppState, mouse: MouseEvent, modal: &ModalHitA
                 state.alerts_scroll = state.alerts_scroll.saturating_add(3);
             }
             ModalHitKind::Settings => {
-                if state.settings_selected_idx < 7 {
+                if state.settings_selected_idx < 8 {
                     state.settings_selected_idx += 1;
                 }
             }

@@ -573,6 +573,7 @@ pub(super) fn dict() -> HashMap<&'static str, &'static str> {
     map.insert("help_overlay.hint", "↑↓/PgUp/PgDn: Kaydır | ?/Esc: Kapat");
     map.insert("settings.transparent_bg", "Saydam Arka Plan");
     map.insert("settings.compact_mode", "Kompakt Görünüm Modu");
+    map.insert("settings.dry_run", "Deneme Modu (Dry-Run)");
     map.insert("dashboard.pinned", "Sabitlenenler");
     map.insert("proc_detail.history_cpu", "CPU Geçmişi");
     map.insert("proc_detail.history_rss", "RSS Geçmişi");

@@ -263,9 +263,12 @@ pub(crate) fn handle_service_action_keys(
     match key.code {
         KeyCode::Char('e') if state.active_tab == 8 => {
             if let Some(idx) = state.services_table_state.selected() {
-                if state.has_sudo {
+                if state.has_sudo || state.user_services_mode || state.dry_run {
                     state.editing_service = Some(idx);
                     state.edit_buffer.clear();
+                } else if let Some(service) = state.services.get(idx) {
+                    state.pending_sudo_prompt =
+                        Some(format!("Edit system service '{}'", service.name));
                 }
             }
         }
@@ -277,21 +280,14 @@ pub(crate) fn handle_service_action_keys(
         {
             if let Some(idx) = state.services_table_state.selected() {
                 if let Some(service) = state.services.get(idx) {
-                    if service.can_start && (state.has_sudo || state.user_services_mode) {
-                        let sys_mgr = system_service::SystemManager::with_user_scope(
-                            state.user_services_mode,
-                        );
-                        let service_name = service.name.clone();
-                        match sys_mgr.start_service(&service_name) {
-                            Ok(_) => {
-                                state.service_status_modal = Some((
-                                    "Success".to_string(),
-                                    format!("Started {}", service_name),
-                                ))
-                            }
-                            Err(e) => state.service_status_modal = Some(("Error".to_string(), e)),
+                    if service.can_start || state.dry_run {
+                        if state.has_sudo || state.user_services_mode || state.dry_run {
+                            state.pending_service_action =
+                                Some(("start".to_string(), service.name.clone()));
+                        } else {
+                            state.pending_sudo_prompt =
+                                Some(format!("Start system service '{}'", service.name));
                         }
-                        state.services = sys_mgr.get_services();
                     }
                 }
             }
@@ -304,32 +300,32 @@ pub(crate) fn handle_service_action_keys(
         {
             if let Some(idx) = state.services_table_state.selected() {
                 if let Some(service) = state.services.get(idx) {
-                    if service.can_stop && (state.has_sudo || state.user_services_mode) {
-                        state.pending_service_action =
-                            Some(("stop".to_string(), service.name.clone()));
+                    if service.can_stop || state.dry_run {
+                        if state.has_sudo || state.user_services_mode || state.dry_run {
+                            state.pending_service_action =
+                                Some(("stop".to_string(), service.name.clone()));
+                        } else {
+                            state.pending_sudo_prompt =
+                                Some(format!("Stop system service '{}'", service.name));
+                        }
                     }
                 }
             }
         }
 
-        KeyCode::Char('r') if state.active_tab == 8 && state.editing_service.is_none() => {
+        KeyCode::Char('r')
+            if state.active_tab == 8
+                && state.editing_service.is_none()
+                && state.pending_service_action.is_none() =>
+        {
             if let Some(idx) = state.services_table_state.selected() {
                 if let Some(service) = state.services.get(idx) {
-                    if state.has_sudo || state.user_services_mode {
-                        let sys_mgr = system_service::SystemManager::with_user_scope(
-                            state.user_services_mode,
-                        );
-                        let service_name = service.name.clone();
-                        match sys_mgr.restart_service(&service_name) {
-                            Ok(_) => {
-                                state.service_status_modal = Some((
-                                    "Success".to_string(),
-                                    format!("Restarted {}", service_name),
-                                ))
-                            }
-                            Err(e) => state.service_status_modal = Some(("Error".to_string(), e)),
-                        }
-                        state.services = sys_mgr.get_services();
+                    if state.has_sudo || state.user_services_mode || state.dry_run {
+                        state.pending_service_action =
+                            Some(("restart".to_string(), service.name.clone()));
+                    } else {
+                        state.pending_sudo_prompt =
+                            Some(format!("Restart system service '{}'", service.name));
                     }
                 }
             }
@@ -345,47 +341,37 @@ pub(crate) fn handle_service_adjust_keys(
     key: crate::term::event::KeyEvent,
 ) -> Option<bool> {
     match key.code {
-        KeyCode::Char('+') if state.active_tab == 8 && state.editing_service.is_none() => {
+        KeyCode::Char('+')
+            if state.active_tab == 8
+                && state.editing_service.is_none()
+                && state.pending_service_action.is_none() =>
+        {
             if let Some(idx) = state.services_table_state.selected() {
                 if let Some(service) = state.services.get(idx) {
-                    if state.has_sudo || state.user_services_mode {
-                        let sys_mgr = system_service::SystemManager::with_user_scope(
-                            state.user_services_mode,
-                        );
-                        let service_name = service.name.clone();
-                        match sys_mgr.enable_service(&service_name) {
-                            Ok(_) => {
-                                state.service_status_modal = Some((
-                                    "Success".to_string(),
-                                    format!("Enabled {}", service_name),
-                                ))
-                            }
-                            Err(e) => state.service_status_modal = Some(("Error".to_string(), e)),
-                        }
-                        state.services = sys_mgr.get_services();
+                    if state.has_sudo || state.user_services_mode || state.dry_run {
+                        state.pending_service_action =
+                            Some(("enable".to_string(), service.name.clone()));
+                    } else {
+                        state.pending_sudo_prompt =
+                            Some(format!("Enable system service '{}'", service.name));
                     }
                 }
             }
         }
 
-        KeyCode::Char('_') if state.active_tab == 8 && state.editing_service.is_none() => {
+        KeyCode::Char('_')
+            if state.active_tab == 8
+                && state.editing_service.is_none()
+                && state.pending_service_action.is_none() =>
+        {
             if let Some(idx) = state.services_table_state.selected() {
                 if let Some(service) = state.services.get(idx) {
-                    if state.has_sudo || state.user_services_mode {
-                        let sys_mgr = system_service::SystemManager::with_user_scope(
-                            state.user_services_mode,
-                        );
-                        let service_name = service.name.clone();
-                        match sys_mgr.disable_service(&service_name) {
-                            Ok(_) => {
-                                state.service_status_modal = Some((
-                                    "Success".to_string(),
-                                    format!("Disabled {}", service_name),
-                                ))
-                            }
-                            Err(e) => state.service_status_modal = Some(("Error".to_string(), e)),
-                        }
-                        state.services = sys_mgr.get_services();
+                    if state.has_sudo || state.user_services_mode || state.dry_run {
+                        state.pending_service_action =
+                            Some(("disable".to_string(), service.name.clone()));
+                    } else {
+                        state.pending_sudo_prompt =
+                            Some(format!("Disable system service '{}'", service.name));
                     }
                 }
             }

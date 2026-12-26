@@ -9,6 +9,14 @@ pub(crate) fn handle_key_event(
 ) -> io::Result<bool> {
     let mut state = app_state.lock_safe();
 
+    if let Some(quit) = handle_sudo_prompt_modal_key(&mut state, key) {
+        return Ok(quit);
+    }
+
+    if handle_bootloader_rollback_modal_key(&mut state, key) {
+        return Ok(false);
+    }
+
     if handle_palette_modal_key(&mut state, key) {
         return Ok(false);
     }

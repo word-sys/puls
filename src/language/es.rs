@@ -570,6 +570,7 @@ pub(super) fn dict() -> HashMap<&'static str, &'static str> {
     );
     map.insert("settings.transparent_bg", "Fondo transparente");
     map.insert("settings.compact_mode", "Modo compacto");
+    map.insert("settings.dry_run", "Modo simulación (Dry-Run)");
     map.insert("dashboard.pinned", "Fijados");
     map.insert("proc_detail.history_cpu", "Historial CPU");
     map.insert("proc_detail.history_rss", "Historial RSS");

@@ -169,7 +169,7 @@ pub(crate) fn handle_settings_modal_key(
                 state.settings_selected_idx = state.settings_selected_idx.saturating_sub(1);
             }
             KeyCode::Down | KeyCode::Char('j') => {
-                if state.settings_selected_idx < 7 {
+                if state.settings_selected_idx < 8 {
                     state.settings_selected_idx += 1;
                 }
             }
@@ -288,25 +288,98 @@ pub(crate) fn handle_signal_modal_key(
                 return true;
             }
             KeyCode::Enter | KeyCode::Char('y') | KeyCode::Char('Y') => {
-                let sig_num = crate::types::POSIX_SIGNALS[*sel_idx].num;
+                let sig = &crate::types::POSIX_SIGNALS[*sel_idx];
+                let sig_num = sig.num;
+                let sig_name = sig.name.trim();
                 let batch = std::mem::take(&mut state.batch_signal_pids);
                 state.signal_modal = None;
 
+                if state.dry_run {
+                    let count = if batch.is_empty() { 1 } else { batch.len() };
+                    let target = if batch.is_empty() {
+                        pid.to_string()
+                    } else {
+                        format!("{} pids", count)
+                    };
+                    crate::admin::record_audit(
+                        "signal",
+                        &target,
+                        &format!("sig={} ({})", sig_num, sig_name),
+                        "simulated",
+                        true,
+                    );
+                    state.service_status_modal = Some((
+                        "[DRY-RUN] Signal Preview".to_string(),
+                        format!(
+                            "Would send {} ({}) to {}.\n\n{}",
+                            sig_name,
+                            sig_num,
+                            target,
+                            crate::admin::signal_impact_summary(sig_num, count)
+                        ),
+                    ));
+                    state.selected_pids.clear();
+                    return true;
+                }
+
                 if batch.is_empty() {
-                    if let Err(err) = crate::sys::ffi::send_signal(pid, sig_num) {
-                        state.service_status_modal = Some(("Signal Failed".to_string(), err));
+                    match crate::sys::ffi::send_signal(pid, sig_num) {
+                        Ok(()) => {
+                            crate::admin::record_audit(
+                                "signal",
+                                &pid.to_string(),
+                                &format!("sig={} ({})", sig_num, sig_name),
+                                "ok",
+                                false,
+                            );
+                        }
+                        Err(err) => {
+                            crate::admin::record_audit(
+                                "signal",
+                                &pid.to_string(),
+                                &format!("sig={} ({})", sig_num, sig_name),
+                                &err,
+                                false,
+                            );
+                            if !state.has_sudo && crate::admin::is_permission_error(&err) {
+                                state.pending_sudo_prompt =
+                                    Some(format!("Send {} to PID {}", sig_name, pid));
+                            } else {
+                                state.service_status_modal =
+                                    Some(("Signal Failed".to_string(), err));
+                            }
+                        }
                     }
                 } else {
                     let mut errs = Vec::new();
-                    for target_pid in batch {
-                        if let Err(err) = crate::sys::ffi::send_signal(target_pid, sig_num) {
-                            errs.push(format!("PID {}: {}", target_pid, err));
+                    let mut ok_count = 0usize;
+                    for target_pid in &batch {
+                        match crate::sys::ffi::send_signal(*target_pid, sig_num) {
+                            Ok(()) => ok_count += 1,
+                            Err(err) => errs.push(format!("PID {}: {}", target_pid, err)),
                         }
                     }
+                    crate::admin::record_audit(
+                        "signal_batch",
+                        &format!("{} pids", batch.len()),
+                        &format!("sig={} ok={} err={}", sig_num, ok_count, errs.len()),
+                        if errs.is_empty() { "ok" } else { "partial" },
+                        false,
+                    );
                     state.selected_pids.clear();
                     if !errs.is_empty() {
-                        state.service_status_modal =
-                            Some(("Batch Signal Errors".to_string(), errs.join("\n")));
+                        if !state.has_sudo
+                            && errs.iter().any(|e| crate::admin::is_permission_error(e))
+                        {
+                            state.pending_sudo_prompt = Some(format!(
+                                "Send {} to {} selected processes",
+                                sig_name,
+                                batch.len()
+                            ));
+                        } else {
+                            state.service_status_modal =
+                                Some(("Batch Signal Errors".to_string(), errs.join("\n")));
+                        }
                     }
                 }
                 return true;
@@ -367,8 +440,49 @@ pub(crate) fn handle_affinity_modal_key(
                     .filter_map(|(i, &on)| if on { Some(i) } else { None })
                     .collect();
                 state.affinity_modal = None;
-                if let Err(err) = crate::sys::ffi::set_cpu_affinity(pid, &selected_cpus) {
-                    state.service_status_modal = Some(("CPU Affinity Failed".to_string(), err));
+                let cpus_str = selected_cpus
+                    .iter()
+                    .map(|c| c.to_string())
+                    .collect::<Vec<_>>()
+                    .join(",");
+                if state.dry_run {
+                    crate::admin::record_audit(
+                        "affinity",
+                        &pid.to_string(),
+                        &format!("cpus={}", cpus_str),
+                        "simulated",
+                        true,
+                    );
+                    state.service_status_modal = Some((
+                        "[DRY-RUN] CPU Affinity Preview".to_string(),
+                        format!("Would pin PID {} to CPU(s): [{}].", pid, cpus_str),
+                    ));
+                    return true;
+                }
+                match crate::sys::ffi::set_cpu_affinity(pid, &selected_cpus) {
+                    Ok(()) => crate::admin::record_audit(
+                        "affinity",
+                        &pid.to_string(),
+                        &format!("cpus={}", cpus_str),
+                        "ok",
+                        false,
+                    ),
+                    Err(err) => {
+                        crate::admin::record_audit(
+                            "affinity",
+                            &pid.to_string(),
+                            &format!("cpus={}", cpus_str),
+                            &err,
+                            false,
+                        );
+                        if !state.has_sudo && crate::admin::is_permission_error(&err) {
+                            state.pending_sudo_prompt =
+                                Some(format!("Set CPU affinity for PID {}", pid));
+                        } else {
+                            state.service_status_modal =
+                                Some(("CPU Affinity Failed".to_string(), err));
+                        }
+                    }
                 }
                 return true;
             }
@@ -405,9 +519,44 @@ pub(crate) fn handle_ioprio_modal_key(
             KeyCode::Enter => {
                 let preset = &crate::types::IO_PRIORITY_PRESETS[*sel_idx];
                 state.ioprio_modal = None;
-                if let Err(err) = crate::sys::ffi::set_io_priority(pid, preset.class, preset.level)
-                {
-                    state.service_status_modal = Some(("I/O Priority Failed".to_string(), err));
+                let detail = format!("class={} level={}", preset.class, preset.level);
+                if state.dry_run {
+                    crate::admin::record_audit(
+                        "ioprio",
+                        &pid.to_string(),
+                        &detail,
+                        "simulated",
+                        true,
+                    );
+                    state.service_status_modal = Some((
+                        "[DRY-RUN] I/O Priority Preview".to_string(),
+                        format!(
+                            "Would set I/O priority of PID {} to {} ({}).",
+                            pid, preset.label, preset.desc
+                        ),
+                    ));
+                    return true;
+                }
+                match crate::sys::ffi::set_io_priority(pid, preset.class, preset.level) {
+                    Ok(()) => {
+                        crate::admin::record_audit("ioprio", &pid.to_string(), &detail, "ok", false)
+                    }
+                    Err(err) => {
+                        crate::admin::record_audit(
+                            "ioprio",
+                            &pid.to_string(),
+                            &detail,
+                            &err,
+                            false,
+                        );
+                        if !state.has_sudo && crate::admin::is_permission_error(&err) {
+                            state.pending_sudo_prompt =
+                                Some(format!("Set I/O priority for PID {}", pid));
+                        } else {
+                            state.service_status_modal =
+                                Some(("I/O Priority Failed".to_string(), err));
+                        }
+                    }
                 }
                 return true;
             }
@@ -415,4 +564,82 @@ pub(crate) fn handle_ioprio_modal_key(
         }
     }
     false
+}
+
+pub(crate) fn handle_sudo_prompt_modal_key(
+    state: &mut AppState,
+    key: crate::term::event::KeyEvent,
+) -> Option<bool> {
+    state.pending_sudo_prompt.as_ref()?;
+    match key.code {
+        KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
+            if let Some(reason) = state.pending_sudo_prompt.take() {
+                crate::admin::record_audit("sudo_reexec", "puls", &reason, "requested", false);
+                state.sudo_reexec_requested = true;
+            }
+            Some(true)
+        }
+        KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Esc | KeyCode::Char('q') => {
+            state.pending_sudo_prompt = None;
+            Some(false)
+        }
+        _ => Some(false),
+    }
+}
+
+pub(crate) fn handle_bootloader_rollback_modal_key(
+    state: &mut AppState,
+    key: crate::term::event::KeyEvent,
+) -> bool {
+    if state.pending_bootloader_rollback.is_none() {
+        return false;
+    }
+    match key.code {
+        KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
+            if let Some(bak) = state.pending_bootloader_rollback.take() {
+                match crate::admin::rollback_bootloader_backup(&bak, state.dry_run) {
+                    Ok(msg) => {
+                        crate::admin::record_audit(
+                            "bootloader_rollback",
+                            &bak.original_path,
+                            &bak.backup_path,
+                            if state.dry_run { "simulated" } else { "ok" },
+                            state.dry_run,
+                        );
+                        if !state.dry_run {
+                            let sys_mgr = system_service::SystemManager::new();
+                            state.config_items = sys_mgr.get_grub_config();
+                        }
+                        let title = if state.dry_run {
+                            "[DRY-RUN] Rollback Preview"
+                        } else {
+                            "Bootloader Rollback Complete"
+                        };
+                        state.service_status_modal = Some((title.to_string(), msg));
+                    }
+                    Err(err) => {
+                        crate::admin::record_audit(
+                            "bootloader_rollback",
+                            &bak.original_path,
+                            &bak.backup_path,
+                            &err,
+                            state.dry_run,
+                        );
+                        if !state.has_sudo && crate::admin::is_permission_error(&err) {
+                            state.pending_sudo_prompt =
+                                Some(format!("Roll back {}", bak.original_path));
+                        } else {
+                            state.service_status_modal = Some(("Rollback Failed".to_string(), err));
+                        }
+                    }
+                }
+            }
+            true
+        }
+        KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Esc | KeyCode::Char('q') => {
+            state.pending_bootloader_rollback = None;
+            true
+        }
+        _ => true,
+    }
 }

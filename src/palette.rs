@@ -14,6 +14,9 @@ pub enum PaletteAction {
     ToggleTreeMode,
     ToggleCompactMode,
     ToggleTransparentBg,
+    ToggleDryRun,
+    UndoLastAdminChange,
+    RollbackBootloader,
     ToggleTempUnit,
     ToggleSystemProcs,
     ExportSnapshot,
@@ -218,6 +221,28 @@ pub fn build_palette_items(state: &AppState, translator: &Translator) -> Vec<Pal
     });
     items.push(PaletteItem {
         category: "Setting",
+        label: if state.dry_run {
+            "Disable Dry-Run Mode (Live Admin)".to_string()
+        } else {
+            "Enable Dry-Run Mode (Simulate Admin)".to_string()
+        },
+        hint: "Settings".to_string(),
+        action: PaletteAction::ToggleDryRun,
+    });
+    items.push(PaletteItem {
+        category: "Admin",
+        label: "Undo Last Sysctl / Renice Change".to_string(),
+        hint: "Ctrl+Z".to_string(),
+        action: PaletteAction::UndoLastAdminChange,
+    });
+    items.push(PaletteItem {
+        category: "Admin",
+        label: "Rollback Latest Bootloader Backup".to_string(),
+        hint: "Config: R".to_string(),
+        action: PaletteAction::RollbackBootloader,
+    });
+    items.push(PaletteItem {
+        category: "Setting",
         label: "Reload Custom Themes".to_string(),
         hint: "themes/".to_string(),
         action: PaletteAction::ReloadThemes,
@@ -371,6 +396,29 @@ pub fn execute_palette_action(state: &mut AppState, action: PaletteAction) {
         PaletteAction::ToggleTransparentBg => {
             state.transparent_background = !state.transparent_background;
             crate::input::persist_settings(state);
+        }
+        PaletteAction::ToggleDryRun => {
+            state.dry_run = !state.dry_run;
+        }
+        PaletteAction::UndoLastAdminChange => {
+            crate::admin::perform_undo(state);
+        }
+        PaletteAction::RollbackBootloader => {
+            if !state.has_sudo && !state.dry_run {
+                state.pending_sudo_prompt =
+                    Some("Roll back bootloader configuration backup".to_string());
+            } else if let Some(bak) = state.bootloader_backups.last().cloned().or_else(|| {
+                crate::admin::find_latest_bootloader_backups()
+                    .into_iter()
+                    .next()
+            }) {
+                state.pending_bootloader_rollback = Some(bak);
+            } else {
+                state.service_status_modal = Some((
+                    "No Bootloader Backup".to_string(),
+                    "No bootloader backup (*.bak.*) found yet for rollback.".to_string(),
+                ));
+            }
         }
         PaletteAction::ToggleTempUnit => {
             state.temp_unit_fahrenheit = !state.temp_unit_fahrenheit;
